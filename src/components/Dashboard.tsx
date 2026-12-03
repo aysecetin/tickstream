@@ -1,13 +1,14 @@
 "use client";
 
-import { useCoinbaseFeed } from "@/hooks/useCoinbaseFeed";
+import { useTickSource } from "@/hooks/useTickSource";
 import { useTickerStore } from "@/store/ticker-store";
 import { ConnectionBadge } from "./ConnectionBadge";
+import { SourceControls } from "./SourceControls";
 import styles from "./Dashboard.module.css";
 import { Watchlist } from "./Watchlist";
 
 export function Dashboard() {
-  useCoinbaseFeed();
+  useTickSource();
   const lastError = useTickerStore((s) => s.lastError);
 
   return (
@@ -16,6 +17,7 @@ export function Dashboard() {
         <h1 className={styles.title}>Tickstream</h1>
         <ConnectionBadge />
       </header>
+      <SourceControls />
       {lastError && <p className={styles.error}>{lastError}</p>}
       <Watchlist />
     </main>

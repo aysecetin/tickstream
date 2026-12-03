@@ -52,3 +52,66 @@
 .badge[data-status="closed"] .dot {
   background: var(--down);
 }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  margin-bottom: 20px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid #262c34;
+  border-radius: 8px;
+}
+
+.segment {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.segment[aria-checked="true"] {
+  background: #1f252d;
+  color: var(--fg);
+}
+
+.segment:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: 1px;
+}
+
+.rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rate[data-disabled="true"] {
+  opacity: 0.45;
+}
+
+.rate input {
+  width: 220px;
+  accent-color: #4c8dff;
+}
+
+.rateValue {
+  min-width: 80px;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge[data-source="simulator"][data-status="open"] .dot {
+  background: #4c8dff;
+}

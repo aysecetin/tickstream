@@ -1,6 +1,9 @@
 import { create } from "zustand";
+import { SIM_DEFAULT_RATE } from "@/lib/feed/simulator";
 import type { ConnectionStatus } from "@/lib/feed/source";
 import type { Tick } from "@/lib/feed/types";
+
+export type SourceKind = "coinbase" | "simulator";
 
 export type Direction = "up" | "down" | "none";
 
@@ -36,15 +39,22 @@ interface TickerState {
   rows: Record<string, TickRow>;
   status: ConnectionStatus;
   lastError: string | null;
+  source: SourceKind;
+  /** Simulator messages per second. */
+  simRate: number;
   pushTick(tick: Tick): void;
   setStatus(status: ConnectionStatus): void;
   setError(message: string): void;
+  setSource(source: SourceKind): void;
+  setSimRate(rate: number): void;
 }
 
 export const useTickerStore = create<TickerState>()((set) => ({
   rows: {},
   status: "idle",
   lastError: null,
+  source: "coinbase",
+  simRate: SIM_DEFAULT_RATE,
 
   // NAIVE VERSION: one store update per incoming message.
   // At ~160 msg/s that means ~160 state changes per second, each producing a new
@@ -59,4 +69,13 @@ export const useTickerStore = create<TickerState>()((set) => ({
 
   setStatus: (status) => set({ status }),
   setError: (message) => set({ lastError: message }),
+
+  // Rows are cleared when the source changes: simulator prices would mix with real ones.
+  setSource: (source) =>
+    set((state) =>
+      state.source === source
+        ? state
+        : { source, rows: {}, status: "idle", lastError: null },
+    ),
+  setSimRate: (simRate) => set({ simRate }),
 }));

@@ -12,12 +12,14 @@ const LABELS: Record<ConnectionStatus, string> = {
 };
 
 export function ConnectionBadge() {
-  // Selects only `status`: this component doesn't re-render on price messages.
+  // Selects only `status` and `source`: this component doesn't re-render on price messages.
   const status = useTickerStore((s) => s.status);
+  const source = useTickerStore((s) => s.source);
+  const label = source === "simulator" && status === "open" ? "Simulating" : LABELS[status];
   return (
-    <span className={styles.badge} data-status={status} role="status">
+    <span className={styles.badge} data-status={status} data-source={source} role="status">
       <span className={styles.dot} aria-hidden />
-      {LABELS[status]}
+      {label}
     </span>
   );
 }
