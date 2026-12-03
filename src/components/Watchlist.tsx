@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { PRODUCT_IDS } from "@/lib/feed/products";
 import { formatCompactUsd, formatPct, formatPrice } from "@/lib/format";
 import { markDisplayed, perf } from "@/lib/perf/runtime";
@@ -14,19 +14,27 @@ function flashClass(row: TickRow): string | undefined {
   return even ? styles.flashDownA : styles.flashDownB;
 }
 
-function Row({ productId, row }: { productId: string; row: TickRow | undefined }) {
+/**
+ * Each row subscribes ONLY to its own coin. After a batched update, unchanged rows
+ * keep the same object reference, so the selector returns the same value and
+ * Zustand skips that row's render.
+ * memo: the parent (Watchlist) re-rendering doesn't re-render rows (props are just productId).
+ */
+const Row = memo(function Row({ productId }: { productId: string }) {
+  const row: TickRow | undefined = useTickerStore((s) => s.rows[productId]);
   const [base, quote] = productId.split("-");
 
   // Measurement point: with no dependency array, runs after every commit of this row.
   // Each render is counted; a latency sample is taken only when a NEW value lands
   // on screen (rows re-rendered with the same value would skew the average).
-  const lastShownAt = useRef<number | null>(null);
+  // "New" is decided by object identity: applyTick creates a new object on every update.
+  // (receivedAt alone isn't enough: the simulator stamps all messages from one pump with the same time.)
+  const lastShown = useRef<TickRow | undefined>(undefined);
   useLayoutEffect(() => {
     perf.recordRowRender();
-    const receivedAt = row?.receivedAt;
-    if (receivedAt !== undefined && receivedAt !== lastShownAt.current) {
-      lastShownAt.current = receivedAt;
-      markDisplayed(receivedAt);
+    if (row && row !== lastShown.current) {
+      lastShown.current = row;
+      markDisplayed(row.receivedAt);
     }
   });
 
@@ -52,16 +60,13 @@ function Row({ productId, row }: { productId: string; row: TickRow | undefined }
       )}
     </tr>
   );
-}
+});
 
 /**
- * NAIVE VERSION: the whole table subscribes to `rows`.
- * On every incoming message `rows` becomes a new object, so the table and
- * all 20 rows re-render, even though only one coin changed.
+ * The table itself subscribes to nothing: it renders once and never again.
+ * Updates reach the rows directly.
  */
 export function Watchlist() {
-  const rows = useTickerStore((s) => s.rows);
-
   return (
     <table className={styles.table}>
       <thead>
@@ -74,7 +79,7 @@ export function Watchlist() {
       </thead>
       <tbody>
         {PRODUCT_IDS.map((id) => (
-          <Row key={id} productId={id} row={rows[id]} />
+          <Row key={id} productId={id} />
         ))}
       </tbody>
     </table>

@@ -5,7 +5,8 @@ import { CoinbaseFeed } from "@/lib/feed/coinbase";
 import { PRODUCT_IDS } from "@/lib/feed/products";
 import { SimulatorFeed } from "@/lib/feed/simulator";
 import type { TickSource, TickSourceHandlers } from "@/lib/feed/source";
-import { measureBusy, perf } from "@/lib/perf/runtime";
+import { TickBuffer } from "@/lib/feed/tick-buffer";
+import { measureBusy, perf, runInFrame } from "@/lib/perf/runtime";
 import { useTickerStore } from "@/store/ticker-store";
 
 /**
@@ -21,12 +22,17 @@ export function useTickSource(): void {
   useEffect(() => {
     // Store actions are taken once via getState(): no need to subscribe
     // and re-render to call a function.
-    const { pushTick, setStatus, setError, simRate } = useTickerStore.getState();
+    const { applyTicks, setStatus, setError, simRate } = useTickerStore.getState();
+
+    // Messages go into the buffer; the store is updated at most once per frame (rAF).
+    // The render now happens inside the rAF callback, so the main-thread cost is measured there.
+    const buffer = new TickBuffer((ticks) => runInFrame(() => applyTicks(ticks)));
+
     const handlers: TickSourceHandlers = {
       onTick: (tick) => {
         perf.recordMessage();
-        // NAIVE: React renders on every message, so the cost is measured here.
-        measureBusy(() => pushTick(tick));
+        // The push cost is measured too: same measurement scope as the naive version.
+        measureBusy(() => buffer.push(tick));
       },
       onStatus: setStatus,
       onError: setError,
@@ -44,6 +50,7 @@ export function useTickSource(): void {
     feed.start();
     return () => {
       feed.stop();
+      buffer.dispose(); // undrawn data from the old source must not leak into the new one
       simRef.current = null;
     };
   }, [source]);

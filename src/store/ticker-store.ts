@@ -42,7 +42,8 @@ interface TickerState {
   source: SourceKind;
   /** Simulator messages per second. */
   simRate: number;
-  pushTick(tick: Tick): void;
+  /** Applies one frame's worth of ticks with a SINGLE store update. */
+  applyTicks(ticks: readonly Tick[]): void;
   setStatus(status: ConnectionStatus): void;
   setError(message: string): void;
   setSource(source: SourceKind): void;
@@ -56,16 +57,18 @@ export const useTickerStore = create<TickerState>()((set) => ({
   source: "coinbase",
   simRate: SIM_DEFAULT_RATE,
 
-  // NAIVE VERSION: one store update per incoming message.
-  // At ~160 msg/s that means ~160 state changes per second, each producing a new
-  // `rows` object, so every component subscribed to `rows` re-renders.
-  pushTick: (tick) =>
-    set((state) => ({
-      rows: {
-        ...state.rows,
-        [tick.productId]: applyTick(state.rows[tick.productId], tick),
-      },
-    })),
+  // OPTIMIZED: called at most once per frame by TickBuffer.
+  // Rows that didn't change keep their object identity, so each row's selector
+  // returns the same reference and that row doesn't re-render.
+  applyTicks: (ticks) =>
+    set((state) => {
+      if (ticks.length === 0) return state;
+      const rows = { ...state.rows };
+      for (const tick of ticks) {
+        rows[tick.productId] = applyTick(rows[tick.productId], tick);
+      }
+      return { rows };
+    }),
 
   setStatus: (status) => set({ status }),
   setError: (message) => set({ lastError: message }),

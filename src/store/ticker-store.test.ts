@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Tick } from "@/lib/feed/types";
-import { applyTick } from "./ticker-store";
+import { applyTick, useTickerStore } from "./ticker-store";
 
-function tick(price: number, volume24h = 1000): Tick {
+function tick(price: number, volume24h = 1000, productId = "BTC-USD"): Tick {
   return {
-    productId: "BTC-USD",
+    productId,
     price,
     open24h: 100,
     changePct24h: 0,
@@ -46,5 +46,42 @@ describe("applyTick", () => {
     const snapshot = { ...prev };
     applyTick(prev, tick(105));
     expect(prev).toEqual(snapshot);
+  });
+});
+
+describe("applyTicks (batched store update)", () => {
+  it("applies a whole batch with a single store update", () => {
+    useTickerStore.setState({ rows: {} });
+    let notifications = 0;
+    const unsubscribe = useTickerStore.subscribe(() => notifications++);
+
+    useTickerStore
+      .getState()
+      .applyTicks([tick(100, 1, "BTC-USD"), tick(10, 1, "ETH-USD"), tick(1, 1, "SOL-USD")]);
+
+    unsubscribe();
+    expect(notifications).toBe(1);
+    expect(Object.keys(useTickerStore.getState().rows)).toHaveLength(3);
+  });
+
+  it("rows not in the batch keep their object identity (so they don't re-render)", () => {
+    useTickerStore.setState({ rows: {} });
+    const { applyTicks } = useTickerStore.getState();
+    applyTicks([tick(100, 1, "BTC-USD"), tick(10, 1, "ETH-USD")]);
+    const before = useTickerStore.getState().rows;
+
+    applyTicks([tick(101, 1, "BTC-USD")]);
+    const after = useTickerStore.getState().rows;
+
+    expect(after["ETH-USD"]).toBe(before["ETH-USD"]); // same reference
+    expect(after["BTC-USD"]).not.toBe(before["BTC-USD"]);
+  });
+
+  it("an empty batch doesn't touch the store", () => {
+    let notifications = 0;
+    const unsubscribe = useTickerStore.subscribe(() => notifications++);
+    useTickerStore.getState().applyTicks([]);
+    unsubscribe();
+    expect(notifications).toBe(0);
   });
 });
