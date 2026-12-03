@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { PerfMonitor, percentile } from "./monitor";
+
+function monitorWithClock() {
+  let clock = 0;
+  const monitor = new PerfMonitor(() => clock);
+  return {
+    monitor,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+  };
+}
+
+describe("PerfMonitor", () => {
+  it("converts counters to per-second rates using the window length", () => {
+    const { monitor, advance } = monitorWithClock();
+    for (let i = 0; i < 50; i++) monitor.recordMessage();
+    for (let i = 0; i < 30; i++) monitor.recordFrame();
+    for (let i = 0; i < 1000; i++) monitor.recordRowRender();
+    advance(500); // half-second window
+
+    const snap = monitor.snapshot();
+    expect(snap.windowMs).toBe(500);
+    expect(snap.msgPerSec).toBe(100);
+    expect(snap.fps).toBe(60);
+    expect(snap.rowRendersPerSec).toBe(2000);
+    expect(snap.rendersPerMessage).toBe(20);
+  });
+
+  it("computes latency average, p95 and max", () => {
+    const { monitor, advance } = monitorWithClock();
+    for (let ms = 1; ms <= 100; ms++) monitor.recordLatency(ms);
+    advance(1000);
+
+    const snap = monitor.snapshot();
+    expect(snap.latencyAvgMs).toBe(50.5);
+    expect(snap.latencyP95Ms).toBe(95);
+    expect(snap.latencyMaxMs).toBe(100);
+    expect(snap.latencySamples).toBe(100);
+  });
+
+  it("starts a new window after a snapshot (counters reset)", () => {
+    const { monitor, advance } = monitorWithClock();
+    monitor.recordMessage();
+    monitor.recordLatency(10);
+    advance(1000);
+    monitor.snapshot();
+
+    advance(1000);
+    const snap = monitor.snapshot();
+    expect(snap.msgPerSec).toBe(0);
+    expect(snap.latencyAvgMs).toBeNull();
+    expect(snap.rendersPerMessage).toBeNull();
+  });
+
+  it("caps latency samples (memory protection)", () => {
+    const { monitor, advance } = monitorWithClock();
+    for (let i = 0; i < 10_000; i++) monitor.recordLatency(1);
+    advance(1000);
+    expect(monitor.snapshot().latencySamples).toBe(5000);
+  });
+});
+
+describe("percentile", () => {
+  it("nearest-rank method", () => {
+    expect(percentile([10, 20, 30, 40], 50)).toBe(20);
+    expect(percentile([10, 20, 30, 40], 95)).toBe(40);
+    expect(percentile([7], 95)).toBe(7);
+    expect(percentile([], 95)).toBeNull();
+  });
+});

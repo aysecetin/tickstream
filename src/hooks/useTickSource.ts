@@ -5,6 +5,7 @@ import { CoinbaseFeed } from "@/lib/feed/coinbase";
 import { PRODUCT_IDS } from "@/lib/feed/products";
 import { SimulatorFeed } from "@/lib/feed/simulator";
 import type { TickSource, TickSourceHandlers } from "@/lib/feed/source";
+import { perf } from "@/lib/perf/runtime";
 import { useTickerStore } from "@/store/ticker-store";
 
 /**
@@ -22,7 +23,10 @@ export function useTickSource(): void {
     // and re-render to call a function.
     const { pushTick, setStatus, setError, simRate } = useTickerStore.getState();
     const handlers: TickSourceHandlers = {
-      onTick: pushTick,
+      onTick: (tick) => {
+        perf.recordMessage();
+        pushTick(tick);
+      },
       onStatus: setStatus,
       onError: setError,
     };

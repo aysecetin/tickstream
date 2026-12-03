@@ -173,10 +173,14 @@ export class SimulatorFeed implements TickSource {
 
     const dispatch = this.customDispatch ?? this.taskDispatcher?.dispatch;
     if (!dispatch) return;
-    for (let i = 0; i < count; i++) dispatch(() => this.emitOne());
+    // The moment the message "lands on the wire" is now, not when the handler runs.
+    // If the main thread is busy, the time spent waiting in the queue therefore
+    // shows up in the latency measurement; that's the honest measurement.
+    const sentAt = now;
+    for (let i = 0; i < count; i++) dispatch(() => this.emitOne(sentAt));
   }
 
-  private emitOne(): void {
+  private emitOne(sentAt: number): void {
     if (!this.timer) return; // stopped in the meantime: don't deliver
 
     const productId =
@@ -196,7 +200,7 @@ export class SimulatorFeed implements TickSource {
       changePct24h: changePct(state.price, state.open24h),
       volume24h: state.volume24h,
       exchangeTime: Date.now(),
-      receivedAt: this.now(),
+      receivedAt: sentAt,
     };
     this.handlers.onTick(tick);
   }

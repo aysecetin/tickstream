@@ -1,0 +1,36 @@
+.panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  margin-bottom: 20px;
+  border: 1px solid #1f242b;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1f242b; /* 1px gap acts as cell borders */
+}
+
+.stat {
+  padding: 12px 14px;
+  background: var(--bg);
+}
+
+.label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.value {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

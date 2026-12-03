@@ -1,0 +1,88 @@
+/**
+ * Performance counters. Deliberately kept OUTSIDE React state:
+ * if counters lived in state, every increment would cause a render and the
+ * act of measuring would distort what we measure. The panel reads a
+ * snapshot once per second.
+ */
+export interface PerfSnapshot {
+  /** Length of the window this snapshot covers (ms). */
+  windowMs: number;
+  msgPerSec: number;
+  fps: number;
+  rowRendersPerSec: number;
+  /** Row renders ÷ messages. Naive ≈ row count; ideal ≤ 1. */
+  rendersPerMessage: number | null;
+  latencyAvgMs: number | null;
+  latencyP95Ms: number | null;
+  latencyMaxMs: number | null;
+  latencySamples: number;
+}
+
+/** Memory cap per window: even at 1000 msg/s, 1s worth of samples fits. */
+const MAX_LATENCY_SAMPLES = 5000;
+
+/** Nearest-rank percentile; `sorted` must be sorted ascending. */
+export function percentile(sorted: readonly number[], p: number): number | null {
+  if (sorted.length === 0) return null;
+  const rank = Math.ceil((p / 100) * sorted.length);
+  return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1] ?? null;
+}
+
+export class PerfMonitor {
+  private readonly now: () => number;
+  private windowStart: number;
+  private messages = 0;
+  private frames = 0;
+  private rowRenders = 0;
+  private latencies: number[] = [];
+
+  constructor(now: () => number = () => performance.now()) {
+    this.now = now;
+    this.windowStart = now();
+  }
+
+  recordMessage(): void {
+    this.messages++;
+  }
+
+  recordFrame(): void {
+    this.frames++;
+  }
+
+  recordRowRender(): void {
+    this.rowRenders++;
+  }
+
+  recordLatency(ms: number): void {
+    if (this.latencies.length < MAX_LATENCY_SAMPLES) this.latencies.push(ms);
+  }
+
+  /** Computes metrics for the window since the last snapshot and starts a new window. */
+  snapshot(): PerfSnapshot {
+    const now = this.now();
+    const windowMs = Math.max(1, now - this.windowStart);
+    const perSec = (n: number) => (n * 1000) / windowMs;
+
+    const sorted = [...this.latencies].sort((a, b) => a - b);
+    const sum = sorted.reduce((acc, v) => acc + v, 0);
+
+    const snap: PerfSnapshot = {
+      windowMs,
+      msgPerSec: perSec(this.messages),
+      fps: perSec(this.frames),
+      rowRendersPerSec: perSec(this.rowRenders),
+      rendersPerMessage: this.messages > 0 ? this.rowRenders / this.messages : null,
+      latencyAvgMs: sorted.length > 0 ? sum / sorted.length : null,
+      latencyP95Ms: percentile(sorted, 95),
+      latencyMaxMs: sorted.at(-1) ?? null,
+      latencySamples: sorted.length,
+    };
+
+    this.windowStart = now;
+    this.messages = 0;
+    this.frames = 0;
+    this.rowRenders = 0;
+    this.latencies = [];
+    return snap;
+  }
+}

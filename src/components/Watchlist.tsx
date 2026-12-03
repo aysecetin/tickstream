@@ -1,7 +1,9 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import { PRODUCT_IDS } from "@/lib/feed/products";
 import { formatCompactUsd, formatPct, formatPrice } from "@/lib/format";
+import { markDisplayed, perf } from "@/lib/perf/runtime";
 import { type TickRow, useTickerStore } from "@/store/ticker-store";
 import styles from "./Watchlist.module.css";
 
@@ -14,6 +16,20 @@ function flashClass(row: TickRow): string | undefined {
 
 function Row({ productId, row }: { productId: string; row: TickRow | undefined }) {
   const [base, quote] = productId.split("-");
+
+  // Measurement point: with no dependency array, runs after every commit of this row.
+  // Each render is counted; a latency sample is taken only when a NEW value lands
+  // on screen (rows re-rendered with the same value would skew the average).
+  const lastShownAt = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    perf.recordRowRender();
+    const receivedAt = row?.receivedAt;
+    if (receivedAt !== undefined && receivedAt !== lastShownAt.current) {
+      lastShownAt.current = receivedAt;
+      markDisplayed(receivedAt);
+    }
+  });
+
   return (
     <tr className={row ? flashClass(row) : undefined}>
       <td>

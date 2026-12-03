@@ -15,8 +15,9 @@ export interface Tick {
   /** Time the exchange produced the update (ms, epoch). */
   exchangeTime: number;
   /**
-   * Time the message reached the browser (performance.now()).
-   * We measure "screen latency" against this.
+   * Time the data became available (performance.now()); "screen latency" is measured from here.
+   * - Coinbase: when onmessage ran (browser-internal queue wait can't be seen).
+   * - Simulator: when the message was produced, so queue wait is included.
    */
   receivedAt: number;
 }

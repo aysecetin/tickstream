@@ -89,6 +89,28 @@ describe("SimulatorFeed: lifecycle", () => {
   });
 });
 
+describe("SimulatorFeed: latency start point", () => {
+  it("receivedAt is the production time: queue wait is included in latency", () => {
+    let clock = 1000;
+    const queue: Array<() => void> = [];
+    const ticks: Tick[] = [];
+    const sim = new SimulatorFeed(
+      PRODUCT_IDS,
+      { onTick: (t) => ticks.push(t), onStatus: () => {} },
+      { rate: 1000, intervalMs: 10, now: () => clock, dispatch: (emit) => queue.push(emit) },
+    );
+    sim.start();
+    clock += 10;
+    vi.advanceTimersByTime(10); // pump: messages produced at clock = 1010, queued
+
+    clock += 40; // main thread busy for 40ms, messages wait in the queue
+    for (const emit of queue) emit();
+
+    expect(ticks.length).toBeGreaterThan(0);
+    for (const t of ticks) expect(t.receivedAt).toBe(1010); // not 1050
+  });
+});
+
 describe("SimulatorFeed: data", () => {
   it("produces valid ticks: known product, positive price, consistent %", () => {
     const { sim, ticks } = setup(1000);
