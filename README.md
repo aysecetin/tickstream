@@ -3,15 +3,34 @@
 **Live demo: [tickstream-azure.vercel.app](https://tickstream-azure.vercel.app)**. Try the simulator at
 1000 msg/s, then press **Drop connection** to watch it reconnect.
 
-A real-time crypto watchlist that stays smooth under a firehose of price updates.
-It streams 20 pairs from the Coinbase Exchange WebSocket feed, and ships a simulator that pushes
-10–1000 updates per second so the rendering pipeline can be stress-tested and **measured**.
+A real-time crypto market view that stays smooth under a firehose of price updates.
+It streams 20 pairs from the Coinbase Exchange WebSocket feed, with a **live order book** and a
+**price chart** for the selected pair, and ships a simulator that pushes 10–1000 updates per second
+so the rendering pipeline can be stress-tested and **measured**. Everything uses Coinbase's free,
+unauthenticated public endpoints.
+
+**Real vs. simulated is always labeled:** simulated prices carry a banner; the order book and chart
+only ever show real Coinbase data; when the connection drops, prices dim and show their age.
 
 The project was built in two passes on purpose: first a **naive** version (re-render on every
 message, tagged [`naive-baseline`](https://github.com/aysecetin/tickstream/tree/naive-baseline)), measured; then an **optimized**
 version, measured the same way.
 
 **Stack:** Next.js 16 (App Router) · React 19 · TypeScript (strict) · Zustand · Vitest
+
+## Case study in one screen
+
+| | |
+|---|---|
+| **Problem** | A market screen gets hundreds of updates per second, in bursts. Re-rendering on every message wastes the main thread long before FPS shows it. |
+| **Research** | Built the naive version first and measured it: 20 row renders per message; on a 6× slowed CPU at 1000 msg/s, 8.5–10 FPS and 430 ms latency. Measured Coinbase itself: 24–256 msg/s within 5 s. |
+| **Decision** | Coalesce per coin, flush once per frame, per-row subscriptions ([decisions 2–3](#design-decisions)); order book as sorted arrays with binary search and render skipping ([8](#8-order-book-sorted-arrays-level2_batch-skip-invisible-changes)). |
+| **Failed experiment** | The textbook "animate only opacity" fix made things *worse* at first (80 layers); one overlay per row (20 layers) was the fastest ([post-mortem #6](#post-mortem)). Four bugs in our own measurement tools were found and fixed along the way. |
+| **Measured result** | 6× CPU, 1000 msg/s: **59.6–60 FPS, 19–27 ms latency** vs. 8.5–10.2 FPS / 430 ms naive ([results](#results)). |
+| **Limitations** | Honest list [below](#limitations--next-steps): e.g. at 6× a BTC order book switch still costs one 66–83 ms frame. |
+
+**Demo video flow:** [`docs/demo-script.md`](docs/demo-script.md) (watchlist → selection → chart + order book →
+simulator at 1000 msg/s → drop connection and recovery).
 
 ## Results
 
@@ -47,6 +66,9 @@ Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements
 ## Features
 
 - **Live watchlist:** price, 24h change %, 24h volume (USD) for 20 pairs; rows flash green/red on price changes.
+- **Instrument selection:** click a row or use ↑/↓/Home/End; the detail panel and order book follow it.
+- **Live order book** (top 10 per side) with depth bars, spread in bps, and resync on switch/drop/bad data.
+  Real data only, hidden while the simulator runs; `?book=0` turns it off for measurements.
 - **Detail panel** for the selected pair: price, 24h change and a hand-rolled SVG line of the last ~25 h
   (5-minute closes fetched from Coinbase REST, which allows browser CORS), with the last point moved by the
   live ticker. Product switches abort the previous request; loading, error (retry), empty and simulator states.
@@ -73,6 +95,10 @@ flowchart LR
     BUF["TickBuffer<br/>Map: coin → latest<br/>coalesce"] -- "rAF: ≤ 1 flush / frame" --> STORE["Zustand store<br/>applyTicks (one set)"]
     STORE -- "s.rows[id]" --> ROW["Row × 20<br/>memo + per-row selector"]
     ROW --> DOM[(DOM)]
+    STORE -- selectedProductId --> BF["BookFeed<br/>level2_batch + heartbeat<br/>own socket"]
+    BF --> OB["OrderBook<br/>sorted arrays · binary search"] -- "rAF, only if visible top changed" --> OBP["OrderBookPanel"]
+    REST["Coinbase REST<br/>5-min candles"] --> DP["DetailPanel<br/>SVG line"]
+    STORE -- "live price → last point" --> DP
 ```
 
 1. **Sources** turn raw input into one typed `Tick`. The UI only knows the `TickSource` interface
@@ -87,12 +113,14 @@ flowchart LR
 src/
 ├── lib/
 │   ├── feed/   types · parse · coinbase · simulator · tick-buffer · products · source
+│   ├── book/   sorted-levels · order-book · parse-book · book-feed · ladder
+│   ├── chart/  candles (REST load, parse, live merge, SVG path)
 │   ├── net/    backoff · reconnecting-socket          (no React, no Coinbase knowledge)
 │   ├── perf/   monitor (pure counters) · runtime (rAF / paint hooks)
-│   └── format.ts                                     (cached Intl formatters)
-├── store/      ticker-store                           (Zustand + pure applyTick)
-├── hooks/      useTickSource                          (wires source → buffer → store)
-└── components/ Dashboard · Watchlist · PerfPanel · ConnectionBadge · SourceControls
+│   └── format.ts · list-nav.ts                       (cached Intl formatters, keyboard nav)
+├── store/      ticker-store                           (Zustand + pure applyTick, stale selector)
+├── hooks/      useTickSource · useOrderBook · usePriceHistory
+└── components/ Dashboard · Watchlist · DetailPanel · OrderBookPanel · StaleNotice · PerfPanel · …
 ```
 
 ## Design decisions
@@ -159,6 +187,30 @@ is recreated.
   on nearly every frame (see [post-mortem #6](#post-mortem)).
 - **Cost:** relies on `position: relative` on a `<tr>` (supported by modern table layout). Under
   `prefers-reduced-motion` the flash is disabled.
+
+### 8. Order book: sorted arrays, `level2_batch`, skip invisible changes
+Each side is a sorted array of all levels (~34,000 for BTC), updated with binary search.
+- **Why `level2_batch`:** Coinbase's `level2` channel now requires authentication; `level2_batch` is
+  public (updates batched every 50 ms) and keeps the demo free and keyless.
+- **Why a sorted array:** we show the top 10 but must keep every level, since removing the best price
+  exposes the next one. Binary search + splice is simple, cache-friendly and verified against a
+  randomized model test and a live consistency test (`npm run test:live`).
+- **Render skipping:** the panel renders in rAF only when the *visible* ladder's signature changed,
+  not on every update.
+- **Resync:** a product switch, a reconnect or a malformed message discards the book and waits for a
+  fresh snapshot instead of patching a book that may be wrong.
+- **Cost:** a 890 KB BTC snapshot is parsed on the main thread: 14–24 ms at 1×, one 66–83 ms frame
+  at 6× ([measurements](docs/measurements.md#order-book)). A Web Worker was considered and deferred.
+
+### 9. Say when data isn't live
+- **Stale = connection-level**, not per pair: a quiet pair with no trades for a minute still shows its
+  latest price. When the source is reconnecting *and* we had shown live data, prices dim immediately
+  and a banner appears after 2 s (the 1 s "Drop connection" demo shouldn't flash a banner).
+- **Old and new streams don't mix:** a tick older than the row on screen is dropped and counted.
+- **No zero-filled charts:** HTTP errors become an error state with a retry; an empty response says
+  "no trades"; after a reconnect the history refetches in the background to fill the gap.
+- **Found along the way:** if the `WebSocket` constructor itself throws (e.g. a CSP `SecurityError`),
+  no close event ever fires; the app sat on "Connecting…" forever. Now it backs off and retries.
 
 ## How it's measured
 
@@ -233,23 +285,27 @@ the first rate measured after page load; the script now waits an extra 5 s befor
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 67 unit tests (Vitest)
+npm test             # 166 unit tests (Vitest)
+npm run test:live    # opt-in: order book vs. live Coinbase (network)
 npm run typecheck && npm run lint
 npm run build && npm start
 ```
 
 ## Tests
 
-67 tests across 7 files, all pure TypeScript, no browser or network needed:
+166 tests across 14 files, all pure TypeScript, no browser or network needed:
 
 | Area | What's covered |
 |---|---|
 | `parse` | valid ticker, `Number("")` trap, malformed JSON, binary frames, error/subscription messages |
 | `tick-buffer` | one flush per frame, coalescing, no idle frames, `dispose`, recovery when `onFlush` throws |
 | `backoff` | doubling, equal-jitter bounds, 30 s cap, overflow on huge attempts, spread across clients |
-| `reconnecting-socket` | reconnect + resubscribe, growing waits, reset-on-first-message, stale-event isolation, watchdog, `stop` while waiting / while connecting |
+| `reconnecting-socket` | connect timeout, constructor throwing, reconnect + resubscribe, growing waits, reset-on-first-message, stale-event isolation, watchdog, `stop` while waiting / while connecting |
 | `simulator` | rate accuracy 10–1000/s, fractional carry, background catch-up cap, queue wait included in latency |
-| `ticker-store` | direction/flash logic, immutability, single notification per batch, untouched rows keep identity |
+| `ticker-store` | direction/flash logic, immutability, single notification per batch, untouched rows keep identity, out-of-order drop, stale selector |
+| `book/*` | sorted levels + binary search, snapshot/update/zero-size delete, randomized model check, `level2_batch` parsing, resync on switch / drop / bad message, ladder |
+| `chart/candles` | candle parsing, live last-point merge, SVG path, HTTP loading/error/empty/abort states |
+| `StaleNotice`, `list-nav` | 2 s grace period and age, keyboard navigation |
 | `perf/monitor` | per-second rates, avg/p95/max, window reset, memory cap |
 
 Timers are faked (`vi.useFakeTimers`) and `WebSocket` is replaced by an in-memory fake, so a 30 s
@@ -264,4 +320,8 @@ backoff test runs in milliseconds.
 - **20 rows** don't need virtualization; thousands would (render only visible rows).
 - At much higher rates, **parsing could move to a Web Worker** so the main thread only renders. The order
   book snapshot is the first candidate: at 6× CPU a BTC switch costs one 66–83 ms frame.
-- Coinbase's `heartbeat` channel could replace the generic 10 s watchdog with a tighter liveness signal.
+- Coinbase's `heartbeat` channel (already used by the order book socket) could replace the watchlist's
+  generic 10 s watchdog with a tighter liveness signal.
+- **Order book snapshot parsing** stays on the main thread; see decision 8 for the numbers.
+- **Two sockets** (ticker + order book) keep the parts independent; one shared socket would halve
+  connections at the cost of coupling.
