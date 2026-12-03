@@ -13,6 +13,11 @@
 (async () => {
   const RATES = [100, 500, 1000];
   const WARMUP_MS = 3000;
+  /**
+   * Extra settle time before the FIRST rate. Under 6x CPU slowdown, page load, hydration and
+   * JIT compilation didn't fit into 3s and skewed the first rate (always 100 msg/s) the most.
+   */
+  const INITIAL_SETTLE_MS = 5000;
   const SAMPLES = 5;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,7 +29,7 @@
     (b) => b.textContent === "Simulator",
   );
   radio.click();
-  await sleep(200);
+  await sleep(INITIAL_SETTLE_MS);
 
   const input = document.querySelector("input[type=range]");
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;

@@ -58,9 +58,39 @@ Raw runs (main thread, ms/s, 100/500/1000): naive 27/79/149 and 32/89/125; optim
 - The optimized build's main-thread cost barely grows with rate (12 → 23 ms/s), because rendering is
   bounded by frames (≤ 60/s × changed rows), not by messages.
 
-## Results: 6× CPU slowdown
+## Results: 6× CPU slowdown (Brave, Chromium 158)
 
-_To be filled in (alternating naive/optimized, Brave, DevTools CPU 6x slowdown)._
+DevTools → Performance → CPU: **6x slowdown** (approximates a low-end phone). At 6×, run-to-run
+variance is large, so **ranges across runs** are shown rather than a single average.
+
+- Naive: 2 runs (one from the earlier naive-only session; FPS, main thread and delivered rate are
+  unaffected by the later latency fix, so they're comparable; that run's latency is not shown).
+- Optimized: 2 runs.
+
+| Rate | Build | FPS | Main thread (JS) | Delivered msg/s | Latency avg | p95 | Renders/message |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1000 | naive | 8.5–10.2 | 652–750 ms/s | **574–666** | 430 ms | 541 ms | 20 |
+| 1000 | **optimized** | **32.6–52.9** | **60–85 ms/s** | **996–1000** | **38–85 ms** | **63–120 ms** | 0.3–0.5 |
+| 500 | naive | 12.1–19.3 | 528–588 ms/s | 433–497 | 149 ms | 182 ms | 20 |
+| 500 | **optimized** | **31.7–50.3** | **66–86 ms/s** | **496–501** | **43–90 ms** | **75–131 ms** | 0.5–0.7 |
+| 100 | naive | 17.5–40.8 | 156–159 ms/s | 100–101 | 63 ms | 106 ms | 20 |
+| 100 | optimized | 16.6–33.1 | 36–46 ms/s | 98–99 | 85–154 ms | 128–212 ms | 0.8–0.9 |
+
+**On a slow CPU:**
+
+- **At 500 and 1000 msg/s the win holds in every run:** the optimized build's *worst* run beats
+  the naive build's *best* run on every metric. At 1000 msg/s: FPS 3–5×, latency 5–11× lower,
+  main-thread JS ~10× lower.
+- **The naive build can't keep up:** at 1000 msg/s it handles only 574–666 messages per second.
+  With a real WebSocket nothing is dropped; messages queue up and latency grows without bound.
+  The optimized build processes all of them.
+- **100 msg/s is inconclusive at 6×.** Both builds vary widely (naive 17.5–40.8 FPS, optimized
+  16.6–33.1). JS cost is consistently 3–4× lower in the optimized build, but FPS/latency don't
+  separate. 100 msg/s was always the first rate measured after page load; under 6× slowdown,
+  load/hydration/JIT likely spilled into it. `measure.js` now waits an extra 5 s before the first rate.
+- **The optimized build doesn't reach 60 FPS at 6× even though JS uses only ~6–9% of the main
+  thread.** The remaining cost is the browser's own style/layout/paint. Prime suspect: the flash
+  effect animates `background-color`, which forces a repaint every frame while it runs.
 
 ## Earlier naive-only runs (superseded)
 
