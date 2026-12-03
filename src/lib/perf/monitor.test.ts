@@ -18,6 +18,7 @@ describe("PerfMonitor", () => {
     for (let i = 0; i < 50; i++) monitor.recordMessage();
     for (let i = 0; i < 30; i++) monitor.recordFrame();
     for (let i = 0; i < 1000; i++) monitor.recordRowRender();
+    for (let i = 0; i < 15; i++) monitor.recordBookRender();
     advance(500); // half-second window
 
     const snap = monitor.snapshot();
@@ -25,6 +26,7 @@ describe("PerfMonitor", () => {
     expect(snap.msgPerSec).toBe(100);
     expect(snap.fps).toBe(60);
     expect(snap.rowRendersPerSec).toBe(2000);
+    expect(snap.bookRendersPerSec).toBe(30);
     expect(snap.rendersPerMessage).toBe(20);
   });
 

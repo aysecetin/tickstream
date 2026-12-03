@@ -1,5 +1,5 @@
 .main {
-  max-width: 880px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 32px 20px;
 }
@@ -195,4 +195,18 @@
   background: rgb(76 141 255 / 0.08);
   color: #8fb6ff;
   font-size: 12px;
+}
+
+/* Watchlist + order book: side by side when there's room, stacked otherwise. */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

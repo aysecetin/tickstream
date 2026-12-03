@@ -1,0 +1,152 @@
+.panel {
+  border: 1px solid #1f242b;
+  border-radius: 10px;
+  padding: 12px 14px;
+  align-self: start;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pair {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.status {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.status[data-status="ready"] {
+  color: var(--up);
+}
+
+.status[data-status="reconnecting"],
+.status[data-status="syncing"],
+.status[data-status="connecting"] {
+  color: #f0b90b;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.table th,
+.table td {
+  padding: 3px 6px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th:first-child,
+.table td:first-child {
+  text-align: left;
+}
+
+.table th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/*
+ * Depth bar: the row's ::before, full row width, scaled by --depth (0..1) from the left.
+ * position: relative + z-index: 0 on the row make it the bar's containing block and
+ * stacking context, so the bar (z-index -1) sits behind the text.
+ */
+.bid,
+.ask {
+  position: relative;
+  z-index: 0;
+}
+
+.bid::before,
+.ask::before {
+  content: "";
+  position: absolute;
+  inset: 1px 0;
+  transform: scaleX(var(--depth, 0));
+  transform-origin: left center;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.bid::before {
+  background: rgb(22 199 132 / 0.12);
+}
+
+.ask::before {
+  background: rgb(234 57 67 / 0.12);
+}
+
+.bid .price {
+  color: var(--up);
+}
+
+.ask .price {
+  color: var(--down);
+}
+
+.emptySlot td {
+  color: transparent;
+}
+
+.spreadRow td {
+  padding: 6px;
+  border-top: 1px solid #1f242b;
+  border-bottom: 1px solid #1f242b;
+  text-align: center !important;
+  font-size: 12px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.message {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.messageButton {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px solid #4c8dff;
+  border-radius: 6px;
+  background: transparent;
+  color: #8fb6ff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.messageButton:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: 1px;
+}
+
+.footnote {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}

@@ -10,6 +10,8 @@ export interface PerfSnapshot {
   msgPerSec: number;
   fps: number;
   rowRendersPerSec: number;
+  /** Order book panel renders per second (only when the visible ladder changed). */
+  bookRendersPerSec: number;
   /**
    * Main-thread time spent on our JS + React render/commit (ms per second).
    * Excludes the browser's own style/layout/paint work.
@@ -39,6 +41,7 @@ export class PerfMonitor {
   private messages = 0;
   private frames = 0;
   private rowRenders = 0;
+  private bookRenders = 0;
   private busyMs = 0;
   private latencies: number[] = [];
 
@@ -57,6 +60,10 @@ export class PerfMonitor {
 
   recordRowRender(): void {
     this.rowRenders++;
+  }
+
+  recordBookRender(): void {
+    this.bookRenders++;
   }
 
   recordBusy(ms: number): void {
@@ -81,6 +88,7 @@ export class PerfMonitor {
       msgPerSec: perSec(this.messages),
       fps: perSec(this.frames),
       rowRendersPerSec: perSec(this.rowRenders),
+      bookRendersPerSec: perSec(this.bookRenders),
       busyMsPerSec: perSec(this.busyMs),
       rendersPerMessage: this.messages > 0 ? this.rowRenders / this.messages : null,
       latencyAvgMs: sorted.length > 0 ? sum / sorted.length : null,
@@ -93,6 +101,7 @@ export class PerfMonitor {
     this.messages = 0;
     this.frames = 0;
     this.rowRenders = 0;
+    this.bookRenders = 0;
     this.busyMs = 0;
     this.latencies = [];
     return snap;

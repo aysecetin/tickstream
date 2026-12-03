@@ -4,6 +4,7 @@ import { useTickSource } from "@/hooks/useTickSource";
 import { useTickerStore } from "@/store/ticker-store";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { ConnectionHelp } from "./ConnectionHelp";
+import { OrderBookPanel } from "./OrderBookPanel";
 import { PerfPanel } from "./PerfPanel";
 import { SourceControls } from "./SourceControls";
 import styles from "./Dashboard.module.css";
@@ -29,7 +30,10 @@ export function Dashboard() {
           Simulated data: prices are generated in your browser, not real market prices.
         </p>
       )}
-      <Watchlist />
+      <div className={styles.workspace}>
+        <Watchlist />
+        <OrderBookPanel />
+      </div>
     </main>
   );
 }

@@ -47,6 +47,11 @@ export function PerfPanel() {
       hint: "Committed row renders",
     },
     {
+      label: "Book renders / s",
+      value: fmt(snap?.bookRendersPerSec ?? null),
+      hint: "Only when the visible ladder changed",
+    },
+    {
       label: "Renders / message",
       value: fmt(snap?.rendersPerMessage ?? null, 2),
       hint: "Ideal ≤ 1",
