@@ -285,3 +285,19 @@ for responding to user input, and it happens only on an explicit user action, no
 streaming. A worker would also have to send ~34,000 levels back, so the saving is less than the
 parse time unless the levels are transferred as typed arrays. Not worth the complexity yet;
 revisit if a lower-end device shows switches past 100 ms.
+
+## Regression check: detail panel + stale-data handling
+
+Did the detail panel, stale-data labeling, out-of-order drop and new counters cost anything on the
+hot path? Simulator, production builds, built-in Chromium 156 (M2, 1×), [`scripts/measure.js`](../scripts/measure.js)
+method. **Before** = `d43110e`, **after** = `777b6d8`, measured alternately (before → after → before → after).
+
+| msg/s | Latency avg (before / after) | p95 | FPS | Main thread JS (ms/s) | Row renders/s |
+|---:|---|---|---|---|---|
+| 100 | 9.2–9.3 / 9.6 ms | 17.0–17.1 / 17.0–17.2 ms | 60 / 60 | 15 / 16 | 97–98 / 96–98 |
+| 500 | 9.0–9.6 / 9.4–9.6 ms | 17.2–17.4 / 17.3 ms | 60 / 60 | 19–20 / 21 | 409–412 / 409–415 |
+| 1000 | 9.0–9.2 / 9.2–9.5 ms | 17.2–17.3 / 17.4–17.5 ms | 60 / 60 | 22–23 / 22–23 | 671–673 / 672–677 |
+
+No measurable difference; every gap is within run-to-run noise. 6× was not re-run: with no
+difference at 1× and only a per-tick timestamp comparison plus counters added to the hot path
+(the detail chart and order book are off in simulator mode), it wouldn't change the conclusion.
