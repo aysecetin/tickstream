@@ -1,43 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  type ReconnectInfo,
-  ReconnectingSocket,
-  type SocketStatus,
-  type WebSocketLike,
-} from "./reconnecting-socket";
-
-/** A WebSocket that never touches the network; the test triggers events by hand. */
-class FakeWebSocket implements WebSocketLike {
-  readyState = 0; // CONNECTING
-  onopen: WebSocketLike["onopen"] = null;
-  onmessage: WebSocketLike["onmessage"] = null;
-  onclose: WebSocketLike["onclose"] = null;
-  onerror: WebSocketLike["onerror"] = null;
-  sent: string[] = [];
-  closeCalls = 0;
-
-  send(data: string) {
-    this.sent.push(data);
-  }
-  close() {
-    this.closeCalls++;
-    this.readyState = 3;
-  }
-
-  // ── Server-side events ──
-  serverOpen() {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  }
-  serverMessage(data: string) {
-    this.onmessage?.({ data } as MessageEvent);
-  }
-  serverClose() {
-    this.readyState = 3;
-    this.onerror?.(new Event("error"));
-    this.onclose?.({} as CloseEvent);
-  }
-}
+import { FakeWebSocket } from "@/test/fake-websocket";
+import { type ReconnectInfo, ReconnectingSocket, type SocketStatus } from "./reconnecting-socket";
 
 const MAX_JITTER = () => 0.999999; // deterministic: always the upper bound of the backoff
 
