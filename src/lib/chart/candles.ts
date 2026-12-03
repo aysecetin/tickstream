@@ -22,6 +22,39 @@ export function candlesUrl(productId: string, granularity = CANDLE_SECONDS): str
   return `https://api.exchange.coinbase.com/products/${encodeURIComponent(productId)}/candles?granularity=${granularity}`;
 }
 
+export type LoadResult =
+  | { status: "ready"; points: PricePoint[] }
+  | { status: "error"; message: string };
+
+/**
+ * One HTTP request → a result the UI can show, never an exception (except an abort, which the
+ * caller ignores anyway). HTTP errors and unexpected payloads become an error state instead of
+ * an empty or zero-filled chart. `fetchImpl` is injectable for tests.
+ */
+export async function loadCandles(
+  productId: string,
+  signal?: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LoadResult> {
+  let res: Response;
+  try {
+    res = await fetchImpl(candlesUrl(productId), { signal });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    return { status: "error", message: "Network error" };
+  }
+  if (!res.ok) return { status: "error", message: `Coinbase returned HTTP ${res.status}` };
+  let json: unknown;
+  try {
+    json = await res.json();
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    return { status: "error", message: "Unexpected response from Coinbase" };
+  }
+  const points = parseCandles(json);
+  return points ? { status: "ready", points } : { status: "error", message: "Unexpected response from Coinbase" };
+}
+
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /**

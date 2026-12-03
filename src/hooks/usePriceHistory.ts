@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { candlesUrl, mergeLivePrice, parseCandles, type PricePoint } from "@/lib/chart/candles";
+import { loadCandles, mergeLivePrice, type PricePoint } from "@/lib/chart/candles";
 import { useTickerStore } from "@/store/ticker-store";
 
 export type PriceHistoryState =
@@ -39,19 +39,15 @@ export function usePriceHistory(productId: string): PriceHistoryState & { retry(
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    fetch(candlesUrl(productId), { signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`Coinbase returned HTTP ${res.status}`);
-        const points = parseCandles(await res.json());
-        if (!points) throw new Error("Unexpected response from Coinbase");
-        setLoaded({ key, status: "ready", points });
-      })
-      .catch((err: unknown) => {
+    loadCandles(productId, controller.signal)
+      .then((result) => {
         if (controller.signal.aborted) return;
-        const message = err instanceof TypeError ? "Network error" : err instanceof Error ? err.message : String(err);
         // A failed background refresh keeps the line we already have.
-        setLoaded((prev) => (prev?.key === key && prev.status === "ready" ? prev : { key, status: "error", message }));
-      });
+        setLoaded((prev) =>
+          result.status === "error" && prev?.key === key && prev.status === "ready" ? prev : { key, ...result },
+        );
+      })
+      .catch(() => {}); // only an abort lands here: the product changed or the panel unmounted
     return () => controller.abort();
   }, [productId, enabled, key, refresh]);
 

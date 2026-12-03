@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLinePath, candlesUrl, MAX_POINTS, mergeLivePrice, parseCandles, type PricePoint } from "./candles";
+import { buildLinePath, candlesUrl, loadCandles, MAX_POINTS, mergeLivePrice, parseCandles, type PricePoint } from "./candles";
 
 describe("parseCandles", () => {
   it("keeps time + close, sorts oldest first, drops duplicates and bad rows", () => {
@@ -108,5 +108,50 @@ describe("buildLinePath", () => {
   it("fewer than 2 points: no path", () => {
     expect(buildLinePath([{ t: 0, close: 5 }], 10, 10).d).toBe("");
     expect(buildLinePath([], 10, 10).d).toBe("");
+  });
+});
+
+describe("loadCandles (HTTP states)", () => {
+  const respond = (body: unknown, status = 200) =>
+    (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+
+  it("success → ready with parsed points", async () => {
+    const r = await loadCandles("BTC-USD", undefined, respond([[300, 1, 2, 1, 5, 1]]));
+    expect(r).toEqual({ status: "ready", points: [{ t: 300, close: 5 }] });
+  });
+
+  it("empty list → ready with no points (the UI shows 'no trades', not an error)", async () => {
+    expect(await loadCandles("BTC-USD", undefined, respond([]))).toEqual({ status: "ready", points: [] });
+  });
+
+  it("HTTP error → error with the status, never zero-filled data", async () => {
+    expect(await loadCandles("BTC-USD", undefined, respond({ message: "NotFound" }, 404))).toEqual({
+      status: "error",
+      message: "Coinbase returned HTTP 404",
+    });
+  });
+
+  it("unexpected payload or invalid JSON → error", async () => {
+    expect((await loadCandles("X", undefined, respond({ message: "?" }))).status).toBe("error");
+    const notJson = (async () => new Response("<html>", { status: 200 })) as unknown as typeof fetch;
+    expect((await loadCandles("X", undefined, notJson)).status).toBe("error");
+  });
+
+  it("network failure → 'Network error'", async () => {
+    const offline = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    expect(await loadCandles("X", undefined, offline)).toEqual({ status: "error", message: "Network error" });
+  });
+
+  it("abort is rethrown, so a stale request can't set state", async () => {
+    const controller = new AbortController();
+    const slow = ((_: string, init?: RequestInit) =>
+      new Promise((_, reject) =>
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))),
+      )) as unknown as typeof fetch;
+    const p = loadCandles("X", controller.signal, slow);
+    controller.abort();
+    await expect(p).rejects.toThrow("aborted");
   });
 });
