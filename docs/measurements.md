@@ -190,13 +190,7 @@ every update restarts an animation, so the per-start cost × layer count dominat
 opacity attempt was slower than the paint-based original at 1000 msg/s; the same idea with 4× fewer
 layers was the fastest. That's why we measure instead of assuming.
 
-## Paint experiment: opacity flash
-
-Done on the [`perf/opacity-flash`](https://github.com/aysecetin/tickstream/tree/perf/opacity-flash) branch (not merged); full write-up in
-[that branch's measurements](https://github.com/aysecetin/tickstream/blob/perf/opacity-flash/docs/measurements.md#paint-experiment-opacity-flash).
-Summary at 6×: the opacity-only flash wins clearly at 100 msg/s (57–60 FPS vs 31–41; 17–26 ms vs
-59–93 ms avg latency), likely wins at 500, and **regresses clearly at 1000 msg/s** (11–12 FPS vs 21–36;
-237–244 ms vs 84–130 ms). Suspected cause: animation restarts on ~every frame churn compositor layers.
+The per-row version was merged into `main` and is what the live demo runs.
 
 ## Earlier naive-only runs (superseded)
 

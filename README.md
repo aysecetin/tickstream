@@ -17,16 +17,21 @@ version, measured the same way.
 
 **1000 msg/s on a 6× CPU slowdown** (Chrome DevTools throttling, approximates a low-end phone):
 
-| | Naive | Optimized |
-|---|---:|---:|
-| FPS | 8.5–10.2 | **32.6–52.9** |
-| Latency (avg) | 430 ms | **38–85 ms** |
-| Main thread spent in JS + React | 652–750 ms/s | **60–85 ms/s** |
-| Messages actually processed per second | 574–666 | **996–1000** |
-| Row renders per incoming message | 20 | **0.3–0.5** |
+| | Naive | Optimized rendering | **Shipped** (+ compositor-only flash) |
+|---|---:|---:|---:|
+| FPS | 8.5–10.2 | 32.6–52.9 | **59.6–60.0** |
+| Latency (avg) | 430 ms | 38–85 ms | **19–27 ms** |
+| Main thread spent in JS + React | 652–750 ms/s | 60–85 ms/s | 99–101 ms/s ¹ |
+| Messages actually processed per second | 574–666 | 996–1000 | **997–1000** |
+| Row renders per incoming message | 20 | 0.3–0.5 | 0.5–0.6 ¹ |
 
-Ranges are across separate runs; at 6× slowdown, run-to-run variance is large, and the
-optimized build's *worst* run still beats the naive build's *best* on every metric.
+Ranges are across separate runs; at 6× slowdown, run-to-run variance is large. The optimized
+build's *worst* run beats the naive build's *best* on every metric, and the shipped build's worst
+run beats the optimized build's best on FPS and latency. The "Shipped" column comes from a later
+measurement session (alternating against the optimized build in that same session).
+
+¹ Higher than "Optimized" because the shipped build actually renders ~60 frames per second instead
+of ~33–53: more frames means more flushes and more row renders. That's the cost of keeping up.
 
 **On a fast machine (MacBook Air M2, 1×)** both versions hold 60 FPS and ~11 ms latency, but at
 1000 msg/s the naive version burns **137 ms/s** of main thread vs **23 ms/s** (6× less) and
@@ -135,6 +140,15 @@ message, and is time-stamped when generated, not when handled.
 Counters live in a plain object (`PerfMonitor`); the panel reads a snapshot once per second.
 - **Why:** if counters were React state, measuring renders would cause renders.
 
+### 7. Flash: one compositor-only overlay per row
+The row's `::after` overlay holds the color; only its `opacity` animates. Restarting works by toggling
+between two identically defined keyframes (`flash-a` / `flash-b`) on `flashSeq` parity, so no DOM node
+is recreated.
+- **Why:** no repaint while the animation runs, and only 20 layers to set up when animations restart
+  on nearly every frame (see [post-mortem #6](#post-mortem)).
+- **Cost:** relies on `position: relative` on a `<tr>` (supported by modern table layout). Under
+  `prefers-reduced-motion` the flash is disabled.
+
 ## How it's measured
 
 - **Latency:** *data available* → *right after the paint of the frame where the value became visible*.
@@ -178,25 +192,27 @@ only compare builds measured back-to-back, alternating, and report ranges.
 **5. Reality differed from assumptions.** Coinbase delivers ~95–160 msg/s, not "tens", and it's
 bursty (24–256 msg/s within the same 5 seconds). Design for bursts, not averages.
 
-**6. The remaining bottleneck isn't JavaScript, and the textbook fix backfired at high rates.**
-At 6×, the optimized build uses only 6–9% of the main thread for JS yet tops out around 33–53 FPS.
-The suspect was paint: the flash animates `background-color`, which repaints every frame. The
-textbook fix is to animate only `opacity`, a compositor property. Tried on the
-[`perf/opacity-flash`](https://github.com/aysecetin/tickstream/tree/perf/opacity-flash) branch and measured the same way
-([details](https://github.com/aysecetin/tickstream/blob/perf/opacity-flash/docs/measurements.md#paint-experiment-opacity-flash)):
+**6. The remaining bottleneck wasn't JavaScript, and the textbook fix backfired before it worked.**
+At 6×, the optimized build used only 6–9% of the main thread for JS yet topped out around 33–53 FPS.
+The suspect was paint: the flash animated `background-color`, which repaints every frame. The
+textbook fix is to animate only `opacity`, a compositor property. Developed on the
+[`perf/opacity-flash`](https://github.com/aysecetin/tickstream/tree/perf/opacity-flash) branch,
+measured three builds alternately in one session
+([details](docs/measurements.md#paint-experiment-opacity-flash)):
 
-| 6× CPU | `background-color` flash | `opacity` flash |
-|---|---:|---:|
-| 100 msg/s: FPS / avg latency | 30.8–41.2 / 59–93 ms | **57.2–59.8 / 17–26 ms** |
-| 1000 msg/s: FPS / avg latency | **20.6–35.6 / 84–130 ms** | 11.3–12.1 / 237–244 ms |
+| 6× CPU, FPS / avg latency | `background-color` | `opacity`, overlay per **cell** (80 layers) | `opacity`, overlay per **row** (20 layers) |
+|---|---:|---:|---:|
+| 100 msg/s | 44.1–48.2 / 46–53 ms | 47.5–60.0 / 17–55 ms | **60.0 / 14 ms** |
+| 1000 msg/s | 40.9–49.4 / 45–71 ms | 10.4–18.7 / 140–266 ms | **59.6–60.0 / 19–27 ms** |
 
-A clear win at 100 msg/s and a clear regression at 1000 msg/s, in both runs. Likely cause (not yet
-confirmed with a trace): at 1000 msg/s every coin updates about every frame, so 80 overlay animations
-*restart* almost every frame, and each start/end makes the browser set up and tear down a compositor
-layer. "Animate only opacity/transform" is a rule about the *running* animation; it says nothing about
-how often animations start. The branch was **not merged**: `main` keeps the variant that degrades
-gracefully at the high end. Next: a Performance trace, one overlay per row instead of per cell, or
-skipping restarts on rows that are already flashing.
+The first opacity attempt (one overlay per cell) was a clear **regression** at 1000 msg/s, reproduced
+in 4 runs over 2 sessions. At that rate every coin updates about every frame, so dozens of animations
+*restart* each frame, and each start/end makes the browser set up and tear down a compositor layer.
+Moving the overlay from the cell to the row (same visuals, same restart frequency, 4× fewer layers)
+turned the worst variant into the best: 60 FPS at every rate, even at 6×. That's what ships.
+*Lesson: "animate only opacity/transform" is a rule about the* running *animation. It says nothing
+about how often animations start or how many layers they create. Under a high-frequency feed, restart
+cost × layer count dominates. (Inferred from FPS; not yet confirmed with a Performance trace.)*
 
 **7. At 100 msg/s under 6× slowdown, results were inconclusive** (both builds swing widely). It was always
 the first rate measured after page load; the script now waits an extra 5 s before starting.
@@ -230,7 +246,8 @@ backoff test runs in milliseconds.
 
 ## Limitations & next steps
 
-- **Paint cost** of the flash animation: neither variant is best at every rate (see post-mortem #6).
+- **The layer-churn explanation** (post-mortem #6) is inferred from FPS; a Performance trace comparing
+  Paint vs. Layerize/Commit time would confirm it.
 - **Coinbase latency** is measured from `onmessage`; network and browser-internal queueing aren't visible.
   The before/after comparison therefore uses the simulator.
 - **20 rows** don't need virtualization; thousands would (render only visible rows).
