@@ -36,9 +36,13 @@
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await sleep(WARMUP_MS);
 
-    const start = history.length;
-    while (history.length - start < SAMPLES) await sleep(100);
-    const s = history.slice(start, start + SAMPLES);
+    // history is a ring buffer capped at 120 entries: once full, its length stops growing.
+    // So we count new snapshots relative to the last entry we saw, not by length.
+    const marker = history.at(-1);
+    const newCount = () => history.length - 1 - history.indexOf(marker);
+    while (newCount() < SAMPLES) await sleep(100);
+    const firstNew = history.indexOf(marker) + 1;
+    const s = history.slice(firstNew, firstNew + SAMPLES);
     const avg = (k) => s.reduce((a, x) => a + (x[k] ?? 0), 0) / s.length;
 
     results.push({

@@ -51,11 +51,35 @@ FPS alone is too noisy to tell the story; the main-thread metric is more stable.
 
 ### 6× CPU slowdown (Brave, DevTools CPU throttling)
 
-_To be filled in._
+Same machine, Brave (Chromium 158), DevTools → Performance → CPU: **6x slowdown**.
+Approximates a low-end phone. Measured with [`scripts/measure.js`](../scripts/measure.js).
+
+| Target | **Delivered msg/s** | Latency avg | p95 | max | FPS (min) | Main thread (JS) | Row renders/s | Renders/message |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 100.7 | **93.8 ms** | 121 ms | 161 ms | **17.5** (11.8) | 159 ms/s (16%) | 2,014 | 20 |
+| 500 | **433** | **229 ms** | 366 ms | 571 ms | **12.1** (5.5) | 528 ms/s (53%) | 8,669 | 20 |
+| 1000 | **574** | **335 ms** | 535 ms | 609 ms | **8.5** (7.4) | 652 ms/s (65%) | 11,476 | 20 |
+
+**The naive version breaks down on a weak CPU:**
+
+- At only **100 msg/s** (Coinbase's normal rate), FPS falls to 17 and average latency to
+  ~94 ms: prices lag noticeably on screen.
+- At 1000 msg/s FPS is 8.5 and average latency 335 ms (p95 535 ms). That's a "real-time" screen
+  showing prices a third to half a second old.
+- **The simulator can't even deliver the target rate** (433/500, 574/1000): the main thread is so
+  busy that the generator's timer fires late, and the 250 ms catch-up cap drops the excess.
+  With a real WebSocket, messages aren't dropped; they **queue up**, so latency would keep
+  growing without bound. In other words, the 1000 msg/s numbers here are *optimistic*.
+- At 100 msg/s, JS is only 16% of the main thread, yet FPS is 17. Most of the lost frames come
+  from the browser's own style/layout/paint work, which our metric doesn't capture. Likely
+  cause: all 20 rows re-render on every message and the `background-color` flash animation
+  needs a repaint every frame. To be tested in step 5.
 
 ### Observations
 
 - **Renders/message is exactly 20** in every case: one coin changes but all 20 rows re-render.
+- **1× vs 6×:** the same code holds 60 FPS on the M2 but drops to 8.5 FPS on a slow CPU.
+  Performance claims are meaningless without a stated environment.
 - **FPS hides the cost.** On the M2, FPS stays at 60 even at 1000 msg/s, but the main thread
   spends ~23% of every second on JS + React alone. That's lost headroom (and battery)
   even when the frame budget isn't blown; on a weaker device it becomes dropped frames.
