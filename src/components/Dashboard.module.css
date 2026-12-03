@@ -226,3 +226,29 @@
   color: #f0b90b;
   font-size: 13px;
 }
+
+.footer {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid #1f242b;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.footer p {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.footer strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.copyright {
+  margin-top: 4px !important;
+  color: var(--fg);
+}

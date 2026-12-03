@@ -40,6 +40,17 @@ export function Dashboard() {
           <OrderBookPanel />
         </div>
       </div>
+      <footer className={styles.footer}>
+        <p>
+          <strong>Demo / portfolio project.</strong> Prices come from Coinbase&apos;s free public feed and may be
+          delayed or incomplete; simulator prices are not real. Nothing here is investment advice.
+        </p>
+        <p lang="tr">
+          Bu site bir portfolyo demosudur. Fiyatlar Coinbase&apos;in ücretsiz, herkese açık verisinden gelir; gecikmeli
+          veya eksik olabilir. Simülatördeki fiyatlar gerçek değildir. Yatırım tavsiyesi değildir.
+        </p>
+        <p className={styles.copyright} lang="tr">© 2026 Ayşe Çetin. Tüm hakları saklıdır.</p>
+      </footer>
     </main>
   );
 }
