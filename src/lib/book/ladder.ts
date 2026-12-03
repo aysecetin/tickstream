@@ -35,9 +35,20 @@ const compactFormat = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
 });
 
-/** 0.01463659 → "0.0146"; 18234567 → "18.2M" (SHIB-sized books). */
+/**
+ * 0.01463659 → "0.0146"; 18234567 → "18.2M" (SHIB-sized books).
+ * Below 0.0001 four decimals would print "0.0000", which reads as an empty level (BTC sizes go
+ * down to 0.00000001): those get up to 8 decimals, trailing zeros trimmed ("0.00001234").
+ */
 export function formatSize(size: number): string {
-  return size >= 10_000 ? compactFormat.format(size) : sizeFormat.format(size);
+  if (size >= 10_000) return compactFormat.format(size);
+  if (size > 0 && size < 0.0001) return size.toFixed(8).replace(/0+$/, "");
+  return sizeFormat.format(size);
+}
+
+/** Spread in bps, two decimals; a positive spread below 0.01 bp shows "<0.01", not "0.00". */
+export function formatBps(bps: number): string {
+  return bps > 0 && bps < 0.005 ? "<0.01" : bps.toFixed(2);
 }
 
 function toRows(levels: readonly Level[]): { rows: Omit<LadderRow, "depth">[]; totals: number[] } {
@@ -74,7 +85,7 @@ export function buildLadder(view: BookView): Ladder {
     const decimals = Math.max(decimalsOf(bestBid.priceText), decimalsOf(bestAsk.priceText));
     spreadText = view.spread.toFixed(decimals);
     const mid = (bestBid.price + bestAsk.price) / 2;
-    spreadBpsText = ((view.spread / mid) * 10_000).toFixed(2);
+    spreadBpsText = formatBps((view.spread / mid) * 10_000);
   }
 
   return {

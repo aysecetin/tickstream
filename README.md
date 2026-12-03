@@ -1,5 +1,7 @@
 # Tickstream
 
+**English** · [Türkçe](README.tr.md)
+
 **Live demo: [tickstream-azure.vercel.app](https://tickstream-azure.vercel.app)**. Try the simulator at
 1000 msg/s, then press **Drop connection** to watch it reconnect.
 
@@ -290,7 +292,7 @@ the first rate measured after page load; the script now waits an extra 5 s befor
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 166 unit tests (Vitest)
+npm test             # 168 unit tests (Vitest)
 npm run test:live    # opt-in: order book vs. live Coinbase (network)
 npm run typecheck && npm run lint
 npm run build && npm start
@@ -298,7 +300,7 @@ npm run build && npm start
 
 ## Tests
 
-166 tests across 14 files, all pure TypeScript, no browser or network needed:
+168 tests across 14 files, all pure TypeScript, no browser or network needed:
 
 | Area | What's covered |
 |---|---|

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLadder, decimalsOf, formatSize, ladderSignature } from "./ladder";
+import { buildLadder, decimalsOf, formatBps, formatSize, ladderSignature } from "./ladder";
 import { OrderBook } from "./order-book";
 
 function view(bids: [string, string][], asks: [string, string][], levels = 10) {
@@ -30,7 +30,7 @@ describe("buildLadder", () => {
   it("formats the spread with the exchange's decimals (no float noise) and in bps", () => {
     const ladder = buildLadder(view([["52933.13", "1"]], [["52933.14", "1"]]));
     expect(ladder.spreadText).toBe("0.01"); // not 0.010000000002037268
-    expect(ladder.spreadBpsText).toBe("0.00");
+    expect(ladder.spreadBpsText).toBe("<0.01"); // not "0.00": the spread is tiny, not zero
     const wide = buildLadder(view([["99.50", "1"]], [["100.50", "1"]]));
     expect(wide.spreadText).toBe("1.00");
     expect(wide.spreadBpsText).toBe("100.00"); // 1 / 100 = 1% = 100 bp
@@ -54,6 +54,20 @@ describe("formatting helpers", () => {
     expect(formatSize(0.01463659)).toBe("0.0146");
     expect(formatSize(1234.5)).toBe("1,234.5000");
     expect(formatSize(18_234_567)).toBe("18.2M");
+  });
+
+  it("tiny sizes don't collapse to 0.0000", () => {
+    expect(formatSize(0.00001234)).toBe("0.00001234");
+    expect(formatSize(0.00000001)).toBe("0.00000001");
+    expect(formatSize(0.00002)).toBe("0.00002");
+    expect(formatSize(0.0001)).toBe("0.0001");
+  });
+
+  it("bps: <0.01 for a tiny positive spread, two decimals otherwise", () => {
+    expect(formatBps(0.0019)).toBe("<0.01");
+    expect(formatBps(0.006)).toBe("0.01");
+    expect(formatBps(1.02)).toBe("1.02");
+    expect(formatBps(0)).toBe("0.00");
   });
 });
 
