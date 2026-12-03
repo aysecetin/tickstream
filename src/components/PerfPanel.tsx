@@ -37,6 +37,11 @@ export function PerfPanel() {
     },
     { label: "FPS", value: fmt(snap?.fps ?? null), hint: "Frames per second" },
     {
+      label: "Main thread (JS)",
+      value: `${fmt(snap ? snap.busyMsPerSec / 10 : null, 1)} %`,
+      hint: `${fmt(snap?.busyMsPerSec ?? null, 0)} ms/s in JS + React`,
+    },
+    {
       label: "Row renders / s",
       value: fmt(snap?.rowRendersPerSec ?? null),
       hint: "Committed row renders",

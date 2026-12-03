@@ -10,6 +10,11 @@ export interface PerfSnapshot {
   msgPerSec: number;
   fps: number;
   rowRendersPerSec: number;
+  /**
+   * Main-thread time spent on our JS + React render/commit (ms per second).
+   * Excludes the browser's own style/layout/paint work.
+   */
+  busyMsPerSec: number;
   /** Row renders ÷ messages. Naive ≈ row count; ideal ≤ 1. */
   rendersPerMessage: number | null;
   latencyAvgMs: number | null;
@@ -34,6 +39,7 @@ export class PerfMonitor {
   private messages = 0;
   private frames = 0;
   private rowRenders = 0;
+  private busyMs = 0;
   private latencies: number[] = [];
 
   constructor(now: () => number = () => performance.now()) {
@@ -51,6 +57,10 @@ export class PerfMonitor {
 
   recordRowRender(): void {
     this.rowRenders++;
+  }
+
+  recordBusy(ms: number): void {
+    this.busyMs += ms;
   }
 
   recordLatency(ms: number): void {
@@ -71,6 +81,7 @@ export class PerfMonitor {
       msgPerSec: perSec(this.messages),
       fps: perSec(this.frames),
       rowRendersPerSec: perSec(this.rowRenders),
+      busyMsPerSec: perSec(this.busyMs),
       rendersPerMessage: this.messages > 0 ? this.rowRenders / this.messages : null,
       latencyAvgMs: sorted.length > 0 ? sum / sorted.length : null,
       latencyP95Ms: percentile(sorted, 95),
@@ -82,6 +93,7 @@ export class PerfMonitor {
     this.messages = 0;
     this.frames = 0;
     this.rowRenders = 0;
+    this.busyMs = 0;
     this.latencies = [];
     return snap;
   }

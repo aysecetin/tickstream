@@ -29,6 +29,21 @@ export function markDisplayed(receivedAt: number): void {
   }
 }
 
+/**
+ * Measures main-thread time spent by `work` INCLUDING the React render it triggers.
+ *
+ * React 19 renders updates that come from outside (WebSocket, rAF) in a microtask
+ * right after the current code finishes. Microtasks run in FIFO order; the microtask
+ * we queue AFTER `work` therefore runs after React's render + commit (incl. layout
+ * effects). That's where we stop the clock.
+ * Not included: the browser's own style/layout/paint work.
+ */
+export function measureBusy(work: () => void): void {
+  const start = performance.now();
+  work();
+  queueMicrotask(() => perf.recordBusy(performance.now() - start));
+}
+
 /** FPS: counts every frame. Returns a stop function. */
 export function startFrameCounter(): () => void {
   let id = 0;

@@ -62,6 +62,16 @@ describe("PerfMonitor", () => {
   });
 });
 
+describe("PerfMonitor: main thread busy", () => {
+  it("sums busy time and converts it to ms per second", () => {
+    const { monitor, advance } = monitorWithClock();
+    monitor.recordBusy(30);
+    monitor.recordBusy(20);
+    advance(500);
+    expect(monitor.snapshot().busyMsPerSec).toBe(100); // 50ms in 0.5s → 100 ms/s
+  });
+});
+
 describe("percentile", () => {
   it("nearest-rank method", () => {
     expect(percentile([10, 20, 30, 40], 50)).toBe(20);

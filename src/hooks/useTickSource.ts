@@ -5,7 +5,7 @@ import { CoinbaseFeed } from "@/lib/feed/coinbase";
 import { PRODUCT_IDS } from "@/lib/feed/products";
 import { SimulatorFeed } from "@/lib/feed/simulator";
 import type { TickSource, TickSourceHandlers } from "@/lib/feed/source";
-import { perf } from "@/lib/perf/runtime";
+import { measureBusy, perf } from "@/lib/perf/runtime";
 import { useTickerStore } from "@/store/ticker-store";
 
 /**
@@ -25,7 +25,8 @@ export function useTickSource(): void {
     const handlers: TickSourceHandlers = {
       onTick: (tick) => {
         perf.recordMessage();
-        pushTick(tick);
+        // NAIVE: React renders on every message, so the cost is measured here.
+        measureBusy(() => pushTick(tick));
       },
       onStatus: setStatus,
       onError: setError,
