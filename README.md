@@ -92,7 +92,7 @@ Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Sources["TickSource (interface)"]
         WS["ReconnectingSocket<br/>backoff · jitter · watchdog"] --> CB["CoinbaseFeed<br/>subscribe · parseFeedMessage"]
         SIM["SimulatorFeed<br/>10–1000 msg/s<br/>one task per message"]
@@ -434,7 +434,7 @@ Tam yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measuremen
 ### Mimari
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Sources["TickSource (arayüz)"]
         WS["ReconnectingSocket<br/>geri çekilme · jitter · bekçi"] --> CB["CoinbaseFeed<br/>abonelik · parseFeedMessage"]
         SIM["SimulatorFeed<br/>10–1000 mesaj/sn<br/>mesaj başına bir görev"]
