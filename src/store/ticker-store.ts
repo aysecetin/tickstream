@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { PRODUCT_IDS } from "@/lib/feed/products";
 import { SIM_DEFAULT_RATE } from "@/lib/feed/simulator";
 import type { ConnectionStatus, ReconnectInfo } from "@/lib/feed/source";
 import type { Tick } from "@/lib/feed/types";
@@ -53,6 +54,8 @@ interface TickerState {
    * calls simulateDrop() on the running source (same pattern as simRate).
    */
   dropRequests: number;
+  /** The pair the detail panels (order book, chart) follow. Always one of PRODUCT_IDS. */
+  selectedProductId: string;
   /** Simulator messages per second. */
   simRate: number;
   /** Applies one frame's worth of ticks with a SINGLE store update. */
@@ -62,6 +65,8 @@ interface TickerState {
   setSource(source: SourceKind): void;
   setSimRate(rate: number): void;
   requestDrop(): void;
+  /** Ignores ids that aren't in the watchlist. */
+  selectProduct(productId: string): void;
 }
 
 export const useTickerStore = create<TickerState>()((set) => ({
@@ -71,6 +76,7 @@ export const useTickerStore = create<TickerState>()((set) => ({
   offlineSince: null,
   lastError: null,
   dropRequests: 0,
+  selectedProductId: PRODUCT_IDS[0],
   source: "coinbase",
   simRate: SIM_DEFAULT_RATE,
 
@@ -109,4 +115,11 @@ export const useTickerStore = create<TickerState>()((set) => ({
     ),
   setSimRate: (simRate) => set({ simRate }),
   requestDrop: () => set((state) => ({ dropRequests: state.dropRequests + 1 })),
+  selectProduct: (productId) =>
+    set((state) =>
+      state.selectedProductId === productId ||
+      !(PRODUCT_IDS as readonly string[]).includes(productId)
+        ? state // no-op: no new state object, no subscriber notified
+        : { selectedProductId: productId },
+    ),
 }));

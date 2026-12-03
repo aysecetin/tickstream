@@ -130,3 +130,36 @@
     animation: none;
   }
 }
+
+/*
+ * Selected row. The background goes on the <tr> itself, not the cells: the flash overlay
+ * sits at z-index -1 inside the row, and cell backgrounds would paint over it.
+ */
+.selected {
+  background: rgb(76 141 255 / 0.1);
+}
+
+.selected td:first-child {
+  box-shadow: inset 3px 0 0 #4c8dff;
+}
+
+.table tbody tr {
+  cursor: pointer;
+}
+
+/* Looks like plain text; behaves like a button (focus, Enter/Space, screen readers). */
+.pairButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pairButton:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: 3px;
+  border-radius: 2px;
+}

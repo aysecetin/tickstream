@@ -1,8 +1,9 @@
 "use client";
 
-import { memo, useLayoutEffect, useRef } from "react";
+import { type KeyboardEvent, memo, useLayoutEffect, useRef } from "react";
 import { PRODUCT_IDS } from "@/lib/feed/products";
 import { formatCompactUsd, formatPct, formatPrice } from "@/lib/format";
+import { isNavKey, nextItem } from "@/lib/list-nav";
 import { markDisplayed, perf } from "@/lib/perf/runtime";
 import { type TickRow, useTickerStore } from "@/store/ticker-store";
 import styles from "./Watchlist.module.css";
@@ -27,6 +28,10 @@ function flashClass(row: TickRow): string | undefined {
  */
 const Row = memo(function Row({ productId }: { productId: string }) {
   const row: TickRow | undefined = useTickerStore((s) => s.rows[productId]);
+  // A boolean selector: when the selection moves from BTC to ETH, only those two rows
+  // see their answer change, so only those two re-render.
+  const selected = useTickerStore((s) => s.selectedProductId === productId);
+  const selectProduct = useTickerStore((s) => s.selectProduct);
   const [base, quote] = productId.split("-");
 
   // Measurement point: with no dependency array, runs after every commit of this row.
@@ -44,10 +49,24 @@ const Row = memo(function Row({ productId }: { productId: string }) {
   });
 
   return (
-    <tr className={row ? flashClass(row) : undefined}>
+    // Row click is a mouse convenience; keyboard users get the real <button> below.
+    <tr
+      className={[row ? flashClass(row) : undefined, selected ? styles.selected : undefined]
+        .filter(Boolean)
+        .join(" ")}
+      onClick={() => selectProduct(productId)}
+    >
       <td>
-        <span className={styles.symbol}>{base}</span>
-        <span className={styles.quote}>/{quote}</span>
+        <button
+          type="button"
+          className={styles.pairButton}
+          data-product-id={productId}
+          aria-current={selected ? "true" : undefined}
+          onKeyDown={onNavKey}
+        >
+          <span className={styles.symbol}>{base}</span>
+          <span className={styles.quote}>/{quote}</span>
+        </button>
       </td>
       {row ? (
         <>
@@ -66,6 +85,24 @@ const Row = memo(function Row({ productId }: { productId: string }) {
     </tr>
   );
 });
+
+/**
+ * ↑/↓/Home/End on a pair button: select the target pair and move focus to its button,
+ * like a list in a trading app. Which pair is next is decided by the pure `nextItem`.
+ */
+function onNavKey(event: KeyboardEvent<HTMLButtonElement>): void {
+  if (!isNavKey(event.key)) return;
+  const current = event.currentTarget.dataset.productId;
+  if (!current) return;
+  event.preventDefault(); // don't scroll the page
+  const target = nextItem(PRODUCT_IDS as readonly string[], current, event.key);
+  if (!target) return;
+  useTickerStore.getState().selectProduct(target);
+  event.currentTarget
+    .closest("tbody")
+    ?.querySelector<HTMLButtonElement>(`button[data-product-id="${target}"]`)
+    ?.focus();
+}
 
 /**
  * The table itself subscribes to nothing: it renders once and never again.

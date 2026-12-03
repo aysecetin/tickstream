@@ -115,3 +115,26 @@ describe("offlineSince (outage start time)", () => {
     expect(useTickerStore.getState().offlineSince).toBeNull();
   });
 });
+
+describe("selectProduct", () => {
+  it("defaults to the first pair and switches to a valid one", () => {
+    expect(useTickerStore.getState().selectedProductId).toBe("BTC-USD");
+    useTickerStore.getState().selectProduct("ETH-USD");
+    expect(useTickerStore.getState().selectedProductId).toBe("ETH-USD");
+  });
+
+  it("ignores unknown ids", () => {
+    useTickerStore.getState().selectProduct("ETH-USD");
+    useTickerStore.getState().selectProduct("NOPE-USD");
+    expect(useTickerStore.getState().selectedProductId).toBe("ETH-USD");
+  });
+
+  it("re-selecting the same pair notifies no one", () => {
+    useTickerStore.getState().selectProduct("SOL-USD");
+    let notifications = 0;
+    const unsubscribe = useTickerStore.subscribe(() => notifications++);
+    useTickerStore.getState().selectProduct("SOL-USD");
+    unsubscribe();
+    expect(notifications).toBe(0);
+  });
+});
