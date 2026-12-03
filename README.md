@@ -1,5 +1,8 @@
 # Tickstream
 
+**Live demo: [tickstream-azure.vercel.app](https://tickstream-azure.vercel.app)**. Try the simulator at
+1000 msg/s, then press **Drop connection** to watch it reconnect.
+
 A real-time crypto watchlist that stays smooth under a firehose of price updates.
 It streams 20 pairs from the Coinbase Exchange WebSocket feed, and ships a simulator that pushes
 10–1000 updates per second so the rendering pipeline can be stress-tested and **measured**.
