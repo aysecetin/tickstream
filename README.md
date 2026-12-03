@@ -3,9 +3,17 @@
 **Live demo: [tickstream-azure.vercel.app](https://tickstream-azure.vercel.app)**. Try the simulator at
 1000 msg/s, then press **Drop connection** to watch it reconnect.
 
-[![Demo video: watchlist, selection, chart and order book, simulator at 1000 msg/s, drop and reconnect](docs/demo-poster.jpg)](docs/demo.mp4)
+[![Demo video: watchlist, selection, chart and order book, simulator at 1000 msg/s, drop and reconnect](docs/demo-poster.jpg)](https://tickstream-azure.vercel.app/demo.mp4)
 
-▶ **[Demo video](docs/demo.mp4)** (54 s, silent, English + Turkish subtitles)
+▶ **[Demo video](https://tickstream-azure.vercel.app/demo.mp4)** (54 s, silent, English + Turkish subtitles)
+
+**Screenshots** (taken from the live site):
+
+| Live Coinbase data: watchlist, chart, order book | Selected pair: 24h chart + order book |
+|---|---|
+| ![Live view with watchlist, BTC chart and order book](docs/screenshots/live.jpg) | ![ETH detail panel and order book with depth bars and spread](docs/screenshots/book.jpg) |
+| **Simulator at 1000 msg/s:** 60 FPS, labeled as simulated; chart and book hide | **Connection lost:** prices dimmed, age shown, reconnecting with backoff |
+| ![Simulator at 1000 messages per second](docs/screenshots/simulator.jpg) | ![Stale data notice while reconnecting](docs/screenshots/stale.jpg) |
 
 A real-time crypto market view that stays smooth under a firehose of price updates.
 It streams 20 pairs from the Coinbase Exchange WebSocket feed, with a **live order book** and a
