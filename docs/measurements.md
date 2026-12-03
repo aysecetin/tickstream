@@ -92,6 +92,14 @@ variance is large, so **ranges across runs** are shown rather than a single aver
   thread.** The remaining cost is the browser's own style/layout/paint. Prime suspect: the flash
   effect animates `background-color`, which forces a repaint every frame while it runs.
 
+## Paint experiment: opacity flash
+
+Done on the [`perf/opacity-flash`](https://github.com/aysecetin/tickstream/tree/perf/opacity-flash) branch (not merged); full write-up in
+[that branch's measurements](https://github.com/aysecetin/tickstream/blob/perf/opacity-flash/docs/measurements.md#paint-experiment-opacity-flash).
+Summary at 6×: the opacity-only flash wins clearly at 100 msg/s (57–60 FPS vs 31–41; 17–26 ms vs
+59–93 ms avg latency), likely wins at 500, and **regresses clearly at 1000 msg/s** (11–12 FPS vs 21–36;
+237–244 ms vs 84–130 ms). Suspected cause: animation restarts on ~every frame churn compositor layers.
+
 ## Earlier naive-only runs (superseded)
 
 Before the final method existed, the naive build was measured alone. These numbers used an

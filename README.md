@@ -5,7 +5,7 @@ It streams 20 pairs from the Coinbase Exchange WebSocket feed, and ships a simul
 10–1000 updates per second so the rendering pipeline can be stress-tested and **measured**.
 
 The project was built in two passes on purpose: first a **naive** version (re-render on every
-message, tagged [`naive-baseline`](../../tree/naive-baseline)), measured; then an **optimized**
+message, tagged [`naive-baseline`](https://github.com/aysecetin/tickstream/tree/naive-baseline)), measured; then an **optimized**
 version, measured the same way.
 
 **Stack:** Next.js 16 (App Router) · React 19 · TypeScript (strict) · Zustand · Vitest
@@ -175,10 +175,25 @@ only compare builds measured back-to-back, alternating, and report ranges.
 **5. Reality differed from assumptions.** Coinbase delivers ~95–160 msg/s, not "tens", and it's
 bursty (24–256 msg/s within the same 5 seconds). Design for bursts, not averages.
 
-**6. The remaining bottleneck isn't JavaScript.** At 6×, the optimized build uses only 6–9% of the
-main thread for JS yet tops out around 33–53 FPS. The suspect is paint: the flash effect animates
-`background-color`, which repaints every frame. A compositor-only (`opacity`) version is being
-measured on the `perf/opacity-flash` branch.
+**6. The remaining bottleneck isn't JavaScript, and the textbook fix backfired at high rates.**
+At 6×, the optimized build uses only 6–9% of the main thread for JS yet tops out around 33–53 FPS.
+The suspect was paint: the flash animates `background-color`, which repaints every frame. The
+textbook fix is to animate only `opacity`, a compositor property. Tried on the
+[`perf/opacity-flash`](https://github.com/aysecetin/tickstream/tree/perf/opacity-flash) branch and measured the same way
+([details](https://github.com/aysecetin/tickstream/blob/perf/opacity-flash/docs/measurements.md#paint-experiment-opacity-flash)):
+
+| 6× CPU | `background-color` flash | `opacity` flash |
+|---|---:|---:|
+| 100 msg/s: FPS / avg latency | 30.8–41.2 / 59–93 ms | **57.2–59.8 / 17–26 ms** |
+| 1000 msg/s: FPS / avg latency | **20.6–35.6 / 84–130 ms** | 11.3–12.1 / 237–244 ms |
+
+A clear win at 100 msg/s and a clear regression at 1000 msg/s, in both runs. Likely cause (not yet
+confirmed with a trace): at 1000 msg/s every coin updates about every frame, so 80 overlay animations
+*restart* almost every frame, and each start/end makes the browser set up and tear down a compositor
+layer. "Animate only opacity/transform" is a rule about the *running* animation; it says nothing about
+how often animations start. The branch was **not merged**: `main` keeps the variant that degrades
+gracefully at the high end. Next: a Performance trace, one overlay per row instead of per cell, or
+skipping restarts on rows that are already flashing.
 
 **7. At 100 msg/s under 6× slowdown, results were inconclusive** (both builds swing widely). It was always
 the first rate measured after page load; the script now waits an extra 5 s before starting.
@@ -212,7 +227,7 @@ backoff test runs in milliseconds.
 
 ## Limitations & next steps
 
-- **Paint cost** of the flash animation (see post-mortem #6).
+- **Paint cost** of the flash animation: neither variant is best at every rate (see post-mortem #6).
 - **Coinbase latency** is measured from `onmessage`; network and browser-internal queueing aren't visible.
   The before/after comparison therefore uses the simulator.
 - **20 rows** don't need virtualization; thousands would (render only visible rows).
