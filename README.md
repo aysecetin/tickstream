@@ -433,7 +433,22 @@ Tam yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measuremen
 
 ### Mimari
 
-Şema için İngilizce bölümdeki [Architecture](#architecture) başlığına bakın (şemadaki adlar koddaki adlarla aynı).
+```mermaid
+flowchart LR
+    subgraph Sources["TickSource (arayüz)"]
+        WS["ReconnectingSocket<br/>geri çekilme · jitter · bekçi"] --> CB["CoinbaseFeed<br/>abonelik · parseFeedMessage"]
+        SIM["SimulatorFeed<br/>10–1000 mesaj/sn<br/>mesaj başına bir görev"]
+    end
+    CB -- Tick --> BUF
+    SIM -- Tick --> BUF
+    BUF["TickBuffer<br/>Map: parite → en son<br/>birleştirme"] -- "rAF: kare başına ≤ 1 aktarım" --> STORE["Zustand store<br/>applyTicks (tek set)"]
+    STORE -- "s.rows[id]" --> ROW["Row × 20<br/>memo + satır bazlı seçici"]
+    ROW --> DOM[(DOM)]
+    STORE -- selectedProductId --> BF["BookFeed<br/>level2_batch + heartbeat<br/>ayrı soket"]
+    BF --> OB["OrderBook<br/>sıralı diziler · ikili arama"] -- "rAF, yalnızca görünen kısım değişince" --> OBP["OrderBookPanel"]
+    REST["Coinbase REST<br/>5 dakikalık mumlar"] --> DP["DetailPanel<br/>SVG çizgi"]
+    STORE -- "canlı fiyat → son nokta" --> DP
+```
 
 1. **Kaynaklar** ham girdiyi tek tip bir `Tick`'e çevirir. Arayüz yalnızca `TickSource` arayüzünü bilir
    (`start`, `stop`, isteğe bağlı `simulateDrop` / `retryNow`); verinin nereden geldiğini bilmez.
@@ -451,11 +466,11 @@ src/
 ├── lib/
 │   ├── feed/   types · parse · coinbase · simulator · tick-buffer · products · source
 │   ├── book/   sorted-levels · order-book · parse-book · book-feed · ladder
-│   ├── chart/  candles (REST yükleme, ayrıştırma, canlı birleştirme, SVG path)
-│   ├── net/    backoff · reconnecting-socket          (React yok, Coinbase bilgisi yok)
-│   ├── perf/   monitor (saf sayaçlar) · runtime (rAF / boyama kancaları)
-│   └── format.ts · list-nav.ts                       (önbellekli Intl biçimleyiciler, klavye gezinme)
-├── store/      ticker-store                           (Zustand + saf applyTick, bayatlık seçicisi)
+│   ├── chart/  candles (REST, ayrıştırma, canlı nokta, SVG)
+│   ├── net/    backoff · reconnecting-socket   (React'siz, Coinbase'siz)
+│   ├── perf/   monitor (saf sayaçlar) · runtime (rAF kancaları)
+│   └── format.ts · list-nav.ts                (biçimleyici, klavye)
+├── store/      ticker-store                    (Zustand + saf applyTick)
 ├── hooks/      useTickSource · useOrderBook · usePriceHistory
 └── components/ Dashboard · Watchlist · DetailPanel · OrderBookPanel · StaleNotice · PerfPanel · …
 ```
