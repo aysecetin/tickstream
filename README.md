@@ -339,112 +339,282 @@ backoff test runs in milliseconds.
 
 ## Türkçe
 
-[↑ English](#en)
+**[EN](#en) | [TR](#tr)**
 
 **Canlı demo: [tickstream-azure.vercel.app](https://tickstream-azure.vercel.app)**. Simülatörü 1000 mesaj/sn'ye
-çıkarın, sonra **Drop connection** ile bağlantıyı düşürüp kendi kendine toparlanmasını izleyin.
+çıkarın, sonra **Drop connection** düğmesine basıp yeniden bağlanmasını izleyin.
 
-Yoğun fiyat akışı altında akıcı kalan, gerçek zamanlı bir kripto piyasa ekranı. Coinbase Exchange
-WebSocket akışından 20 pariteyi canlı izler; seçili parite için **canlı emir defteri** ve **fiyat grafiği**
-gösterir. Saniyede 10–1000 güncelleme üreten bir simülatör sayesinde render hattı zorlanabilir ve
-**ölçülebilir**. Her şey Coinbase'in ücretsiz, kimlik doğrulama gerektirmeyen uç noktalarını kullanır.
+**Ekran görüntüleri** (canlı siteden):
 
-**Gerçek ve simüle veri her zaman etiketlidir:** simüle fiyatların üstünde uyarı bandı vardır; emir defteri ve
-grafik yalnızca gerçek Coinbase verisi gösterir; bağlantı koptuğunda fiyatlar soluklaşır ve ne kadar eski
+| Canlı Coinbase verisi: izleme listesi, grafik, emir defteri | Seçili parite: 24 saatlik grafik + emir defteri |
+|---|---|
+| ![İzleme listesi, BTC grafiği ve emir defteriyle canlı görünüm](docs/screenshots/live.jpg) | ![Derinlik çubukları ve spread ile ETH detay paneli ve emir defteri](docs/screenshots/book.jpg) |
+| **Simülatör, 1000 mesaj/sn:** 60 FPS, "simüle" diye etiketli; grafik ve defter gizlenir | **Bağlantı koptu:** fiyatlar soluk, verinin yaşı yazıyor, geri çekilmeyle yeniden bağlanıyor |
+| ![Saniyede 1000 mesajla simülatör](docs/screenshots/simulator.jpg) | ![Yeniden bağlanırken bayat veri uyarısı](docs/screenshots/stale.jpg) |
+
+Yoğun bir fiyat akışı altında akıcı kalan, gerçek zamanlı bir kripto piyasa ekranı.
+Coinbase Exchange WebSocket akışından 20 pariteyi izler; seçili parite için **canlı emir defteri** ve
+**fiyat grafiği** gösterir. Saniyede 10–1000 güncelleme üreten bir simülatör içerir; böylece render hattı
+zorlanabilir ve **ölçülebilir**. Her şey Coinbase'in ücretsiz, kimlik doğrulama gerektirmeyen herkese açık
+uç noktalarını kullanır.
+
+**Gerçek ve simüle veri her zaman etiketlidir:** simüle fiyatların üstünde bir uyarı bandı vardır; emir defteri
+ve grafik yalnızca gerçek Coinbase verisi gösterir; bağlantı koptuğunda fiyatlar soluklaşır ve ne kadar eski
 oldukları yazar.
 
-Proje bilerek iki aşamada geliştirildi: önce her mesajda yeniden render eden **naif** sürüm
-([`naive-baseline`](https://github.com/aysecetin/tickstream/tree/naive-baseline) etiketi) yazılıp ölçüldü, sonra
-**optimize** sürüm aynı yöntemle ölçüldü.
+Proje bilerek iki aşamada geliştirildi: önce **naif** sürüm (her mesajda yeniden render,
+[`naive-baseline`](https://github.com/aysecetin/tickstream/tree/naive-baseline) etiketi) yazılıp ölçüldü;
+sonra **optimize** sürüm aynı yöntemle ölçüldü.
 
 **Teknolojiler:** Next.js 16 (App Router) · React 19 · TypeScript (strict) · Zustand · Vitest
-
-Ekran görüntüleri: [yukarıda](#screenshots).
 
 ### Tek ekranda vaka çalışması
 
 | | |
 |---|---|
-| **Problem** | Bir piyasa ekranına saniyede yüzlerce güncelleme gelir, hem de dalgalar hâlinde. Her mesajda yeniden render etmek, FPS düşmeden çok önce ana iş parçacığını boşa harcar. |
+| **Problem** | Bir piyasa ekranına saniyede yüzlerce güncelleme gelir, hem de dalgalar hâlinde. Her mesajda yeniden render etmek, FPS bunu göstermeden çok önce ana iş parçacığını boşa harcar. |
 | **Araştırma** | Önce naif sürüm yazılıp ölçüldü: mesaj başına 20 satır render; 6× yavaşlatılmış CPU'da, 1000 mesaj/sn'de 8,5–10 FPS ve 430 ms gecikme. Coinbase'in kendisi de ölçüldü: aynı 5 saniye içinde 24–256 mesaj/sn. |
-| **Karar** | Parite başına birleştirme (coalescing), kare başına tek güncelleme, satır bazlı abonelik. Emir defteri için sıralı dizi + ikili arama ve görünen kısım değişmediğinde render atlama. |
-| **Başarısız deney** | Ders kitabındaki "sadece opacity animasyonu" çözümü önce durumu *kötüleştirdi* (80 katman); satır başına tek katman (20 katman) en hızlısı çıktı. Yol boyunca kendi ölçüm araçlarımızda dört hata bulunup düzeltildi. |
-| **Ölçülmüş sonuç** | 6× CPU, 1000 mesaj/sn: **59,6–60 FPS, 19–27 ms gecikme**; naif sürümde 8,5–10,2 FPS ve 430 ms. |
-| **Sınırlamalar** | Örneğin 6× CPU'da BTC emir defterine geçiş hâlâ bir kez 66–83 ms'lik bir kare kaybettiriyor (aşağıda). |
+| **Karar** | Parite başına birleştirme, kare başına tek güncelleme, satır bazlı abonelik ([karar 2–3](#tr-kararlar)); emir defteri için sıralı diziler, ikili arama ve render atlama ([karar 8](#tr-karar-8)). |
+| **Başarısız deney** | Ders kitabındaki "yalnızca opacity'yi animasyonla değiştir" çözümü önce durumu *kötüleştirdi* (80 katman); satır başına tek katman (20 katman) en hızlısı oldu ([ders #6](#tr-dersler)). Yol boyunca kendi ölçüm araçlarımızda dört hata bulunup düzeltildi. |
+| **Ölçülmüş sonuç** | 6× CPU, 1000 mesaj/sn: **59,6–60 FPS, 19–27 ms gecikme**; naif sürümde 8,5–10,2 FPS / 430 ms ([sonuçlar](#tr-sonuclar)). |
+| **Sınırlamalar** | Dürüst liste [aşağıda](#tr-sinirlamalar): örneğin 6×'te BTC emir defterine geçiş hâlâ bir kez 66–83 ms'lik bir kareye mal oluyor. |
+
+<a id="tr-sonuclar"></a>
 
 ### Sonuçlar
 
-**6× CPU yavaşlatma, 1000 mesaj/sn** (Chrome DevTools; düşük seviye bir telefona yaklaşır):
+**6× CPU yavaşlatmada 1000 mesaj/sn** (Chrome DevTools kısıtlaması; düşük seviye bir telefona yaklaşır):
 
 | | Naif | Optimize render | **Yayındaki sürüm** (+ yalnızca compositor flash) |
 |---|---:|---:|---:|
 | FPS | 8,5–10,2 | 32,6–52,9 | **59,6–60,0** |
-| Ortalama gecikme | 430 ms | 38–85 ms | **19–27 ms** |
-| JS + React'e giden ana iş parçacığı süresi | 652–750 ms/sn | 60–85 ms/sn | 99–101 ms/sn |
+| Gecikme (ort.) | 430 ms | 38–85 ms | **19–27 ms** |
+| JS + React'e giden ana iş parçacığı süresi | 652–750 ms/sn | 60–85 ms/sn | 99–101 ms/sn ¹ |
 | Saniyede gerçekten işlenen mesaj | 574–666 | 996–1000 | **997–1000** |
-| Mesaj başına satır render | 20 | 0,3–0,5 | 0,5–0,6 |
+| Gelen mesaj başına satır render | 20 | 0,3–0,5 | 0,5–0,6 ¹ |
 
-Aralıklar ayrı ölçüm turlarındandır; 6×'te turlar arası fark büyüktür. Hızlı bir makinede (MacBook Air M2, 1×)
-iki sürüm de 60 FPS tutar, ama 1000 mesaj/sn'de naif sürüm ana iş parçacığında **137 ms/sn** harcar,
-optimize sürüm **23 ms/sn**. FPS tek başına bu maliyeti göstermez.
+Aralıklar ayrı ölçüm turlarındandır; 6× yavaşlatmada turlar arası fark büyüktür. Optimize sürümün *en kötü*
+turu, naif sürümün *en iyi* turunu her metrikte geçer; yayındaki sürümün en kötü turu da optimize sürümün en
+iyisini FPS ve gecikmede geçer. "Yayındaki sürüm" sütunu daha sonraki bir ölçüm oturumundandır (aynı oturumda
+optimize sürümle dönüşümlü ölçüldü).
+
+¹ "Optimize"den yüksek, çünkü yayındaki sürüm ~33–53 yerine gerçekten saniyede ~60 kare çiziyor: daha çok kare,
+daha çok güncelleme ve daha çok satır render demek. Akışa yetişmenin bedeli bu.
+
+**Hızlı bir makinede (MacBook Air M2, 1×)** iki sürüm de 60 FPS ve ~11 ms gecikme tutar, ama 1000 mesaj/sn'de
+naif sürüm ana iş parçacığında **137 ms/sn** harcar, optimize sürüm **23 ms/sn** (6× daha az); satır render
+**20.000/sn**'ye karşı **676/sn** (30× daha az). FPS tek başına bu maliyeti gizler; bkz. [dersler](#tr-dersler).
 
 **Emir defteri** (canlı Coinbase, Brave, M2): 1×'te ana iş parçacığına yaklaşık +30 ms/sn ekler, FPS değişmez.
-BTC'ye geçişte (~890 KB snapshot, ~34.000 seviye) ayrıştırma + kurulum 1×'te 14–24 ms (kare kaybı yok),
-6×'te 41–58 ms (tıklama başına bir kez 66–83 ms'lik kare). Bu yüzden ayrıştırma şimdilik ana iş parçacığında.
+BTC'ye geçiş (~890 KB snapshot, ~34.000 seviye) 1×'te 14–24 ms'de ayrıştırılıp kurulur (kare kaybı yok),
+6×'te 41–58 ms (tıklama başına bir kez 66–83 ms'lik kare); bu yüzden ayrıştırma şimdilik ana iş parçacığında kalıyor.
 
-Yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measurements.md) (İngilizce).
+Tam yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measurements.md) (İngilizce).
 
 ### Özellikler
 
-- **Canlı izleme listesi:** 20 parite için fiyat, 24 saatlik değişim ve hacim; fiyat değişince satır yeşil/kırmızı yanıp söner.
-- **Enstrüman seçimi:** satıra tıklayarak ya da ↑/↓/Home/End ile; detay paneli ve emir defteri seçimi izler.
-- **Canlı emir defteri:** her taraf için en iyi 10 seviye, derinlik çubukları, bps cinsinden spread; seçim
-  değişince, bağlantı kopunca veya bozuk mesajda yeniden senkronize olur. Yalnızca gerçek veri; `?book=0` ölçüm için kapatır.
-- **Detay paneli:** fiyat, 24 saatlik değişim ve son ~25 saatin SVG fiyat çizgisi (Coinbase REST'ten 5 dakikalık
-  kapanışlar); son nokta canlı akışla güncellenir. Yükleniyor, hata (tekrar dene), boş veri ve simülatör durumları var.
-- **Bayat veri etiketlenir:** bağlantı koptuğunda fiyatlar soluklaşır ve yaşları yazılır; ekrandakinden eski tick'ler
-  atılır, böylece yeniden bağlanınca eski ve yeni akış karışmaz; grafik kopmadan sonra boşluğu doldurmak için yenilenir.
-- **Simülatör:** 10–1000 mesaj/sn hız ayarı; Coinbase ile simülatör arasında çalışırken geçiş.
-- **Otomatik yeniden bağlanma:** üstel geri çekilme + jitter, sessiz bağlantı bekçisi (watchdog), yeniden abonelik,
-  bağlantı zaman aşımı; rozet geri sayım gösterir.
-- **Performans paneli:** mesaj/sn, gecikme (ort./p95/maks.), FPS, ana iş parçacığı %, satır render/sn,
-  mesaj başına render; birleştirilen, bozuk ve sırası bozuk mesaj sayıları. `window.__tickstreamPerf.history` ile de okunur.
+- **Canlı izleme listesi:** 20 parite için fiyat, 24 saatlik değişim %, 24 saatlik hacim (USD); fiyat değişince satır yeşil/kırmızı yanıp söner.
+- **Enstrüman seçimi:** satıra tıklayın ya da ↑/↓/Home/End kullanın; detay paneli ve emir defteri seçimi izler.
+- **Canlı emir defteri** (her taraf için en iyi 10 seviye): derinlik çubukları, bps cinsinden spread; seçim
+  değişince, bağlantı kopunca veya bozuk veride yeniden senkronize olur. Yalnızca gerçek veri, simülatör
+  çalışırken gizlenir; `?book=0` ölçümler için kapatır.
+- **Detay paneli:** seçili parite için fiyat, 24 saatlik değişim ve son ~25 saatin elle yazılmış SVG çizgisi
+  (Coinbase REST'ten 5 dakikalık kapanışlar; uç nokta tarayıcı CORS'una izin veriyor). Son noktayı canlı ticker
+  hareket ettirir. Parite değişince önceki istek iptal edilir; yükleniyor, hata (tekrar dene), boş ve simülatör durumları var.
+- **Bayat veri etiketlenir:** ekranda fiyatlar varken bağlantı koparsa değerler soluklaşır ve bir uyarı ne kadar
+  eski olduklarını gösterir; ekrandaki satırdan eski tick'ler atılır, böylece yeniden bağlanınca eski ve yeni akış
+  karışmaz; fiyat geçmişi, boşluğu doldurmak için yeniden bağlanınca tekrar çekilir. Performans paneli alınan,
+  birleştirilen (hiç çizilmeyen), bozuk ve sırası bozuk mesajları ayrı gösterir.
+- **Simülatör:** 10–1000 mesaj/sn hız kaydırıcısı; çalışırken Coinbase ile simülatör arasında geçiş.
+- **Otomatik yeniden bağlanma:** üstel geri çekilme + jitter, sessiz bağlantı bekçisi (watchdog) ve yeniden abonelik;
+  durum rozeti canlı geri sayım gösterir, **Drop connection** düğmesi toparlanmayı gösterir.
+- **Performans paneli:** mesaj/sn, gecikme (ort. / p95 / maks.), FPS, ana iş parçacığı JS %, satır render/sn,
+  mesaj başına render. Ölçüm kayıtları `window.__tickstreamPerf.history` üzerinden de okunabilir.
 
-### Mimari (kısaca)
+### Mimari
 
-1. **Kaynaklar** (Coinbase ya da simülatör) ham veriyi tek tip bir `Tick`'e çevirir; arayüz yalnızca `TickSource`
-   arayüzünü bilir.
+Şema için İngilizce bölümdeki [Architecture](#architecture) başlığına bakın (şemadaki adlar koddaki adlarla aynı).
+
+1. **Kaynaklar** ham girdiyi tek tip bir `Tick`'e çevirir. Arayüz yalnızca `TickSource` arayüzünü bilir
+   (`start`, `stop`, isteğe bağlı `simulateDrop` / `retryNow`); verinin nereden geldiğini bilmez.
 2. **`TickBuffer`** her parite için yalnızca en son tick'i tutar ve tek bir `requestAnimationFrame` planlar.
-3. Tarayıcı çizmeden hemen önce toplu veri **`applyTicks`** ile store'a **tek seferde** yazılır; değişmeyen satırlar
-   aynı nesne kimliğini korur.
-4. Her **satır** yalnızca kendi paritesine abonedir; değişmeyen satır render edilmez.
-5. **Emir defteri** kendi soketini kullanır (`level2_batch` + `heartbeat`); tüm seviyeler sıralı dizilerde tutulur,
-   panel yalnızca görünen ilk 10 seviye değiştiğinde çizilir.
-6. **Detay paneli** geçmişi Coinbase REST'ten alır (CORS'a izin veriyor), son noktayı canlı fiyatla günceller.
+3. Tarayıcı çizmeden hemen önce tampon, toplu veriyi **`applyTicks`**'e verir; o da store'u **bir kez** günceller.
+   Değişmeyen satırlar nesne kimliğini korur.
+4. Her **`Row`** yalnızca `rows[productId]`'e abonedir; Zustand referansı değişmeyen satırları atlar.
+   Tablonun kendisi hiçbir şeye abone değildir ve yeniden render edilmez.
+5. **Emir defteri** kendi soketini kullanır (`level2_batch` + `heartbeat`); seviyeler sıralı dizilerde tutulur ve
+   panel rAF içinde yalnızca görünen ilk seviyeler değiştiğinde çizilir.
+6. **Detay paneli** geçmişi Coinbase REST'ten alır; son noktayı store'daki canlı fiyat günceller.
 
-Şema ve dosya yapısı için [Architecture](#architecture).
+```
+src/
+├── lib/
+│   ├── feed/   types · parse · coinbase · simulator · tick-buffer · products · source
+│   ├── book/   sorted-levels · order-book · parse-book · book-feed · ladder
+│   ├── chart/  candles (REST yükleme, ayrıştırma, canlı birleştirme, SVG path)
+│   ├── net/    backoff · reconnecting-socket          (React yok, Coinbase bilgisi yok)
+│   ├── perf/   monitor (saf sayaçlar) · runtime (rAF / boyama kancaları)
+│   └── format.ts · list-nav.ts                       (önbellekli Intl biçimleyiciler, klavye gezinme)
+├── store/      ticker-store                           (Zustand + saf applyTick, bayatlık seçicisi)
+├── hooks/      useTickSource · useOrderBook · usePriceHistory
+└── components/ Dashboard · Watchlist · DetailPanel · OrderBookPanel · StaleNotice · PerfPanel · …
+```
 
-### Öne çıkan kararlar
+<a id="tr-kararlar"></a>
 
-- **Sınırda ayrıştır, asla hata fırlatma:** bozuk mesajlar reddedilir ve sayılır; içeride kimse kötü veriye karşı savunma yapmaz.
-- **Birleştir + kare başına bir kez güncelle:** ekran saniyede ~60 durum gösterebilir; ara değerler hiç çizilmez
-  (son fiyat listesi için doğru, işlem işlem geçmiş için yanlış olurdu).
-- **Naif sürümü kayırmayan simülatör:** her mesaj ayrı bir görev olarak gelir, böylece React'in otomatik toplu güncellemesi naif sürümü olduğundan iyi göstermez.
-- **Yeniden bağlanma ayrı ve test edilebilir bir durum makinesi:** eşit jitter'lı geri çekilme; deneme sayacı `open`'da değil
-  ilk *mesajda* sıfırlanır; kurucu hata fırlatsa bile (örneğin CSP) yeniden dener.
-- **Emir defteri için `level2_batch`:** `level2` kanalı artık kimlik doğrulama istiyor; `level2_batch` herkese açık ve demo ücretsiz kalıyor.
-- **Veri canlı değilse söyle:** bayatlık bağlantı düzeyinde ölçülür (az işlem gören bir parite bayat değildir, sadece sessizdir);
-  hata durumunda grafik sıfırlarla doldurulmaz, gerçek hata gösterilir.
-- **Ölçümü React'in dışında tut:** sayaçlar React state'inde olsaydı, ölçmek render'a sebep olurdu.
+### Tasarım kararları
 
-Her kararın gerekçesi ve bedeli: [Design decisions](#design-decisions).
+Her madde: **ne**, **neden** ve **bedeli ne**.
 
-### Ne öğrendik (kısaca)
+#### 1. Sınırda ayrıştır, asla hata fırlatma
+`parseFeedMessage(raw, receivedAt)`, ayrık bir birleşim döndüren saf bir fonksiyondur
+(`tick | subscriptions | error | ignored | invalid`). Coinbase sayıları metin olarak gönderir; boş metinler açıkça
+reddedilir, çünkü `Number("") === 0` eksik bir fiyatı $0 gösterirdi.
+- **Neden:** içerideki hiçbir kod kötü veriye karşı savunma yapmak zorunda kalmaz; 1000 mesaj/sn'de tek bir bozuk
+  mesaj akışı çökertmemeli. `never` ile kapsamlı bir `switch`, yeni bir mesaj türünü derleme hatasına çevirir.
+- **Bedeli:** kayda değer bir şey yok; biraz doğrulama kodu.
 
-1. **Naif sürüm hızlı dizüstünde "çalışıyordu":** FPS de gecikme de sorunu göstermedi; ana iş parçacığı metriği eklenince boşa harcanan iş ortaya çıktı.
-2. **İlk ölçüm, optimizasyonun gecikmeyi kötüleştirdiğini söyledi:** hata kodda değil, ölçüm aracındaydı (bitiş noktası bir kare geç sayılıyordu).
-3. **Aynı kod bir saat arayla çok farklı ölçüldü:** bu yüzden sürümler hep aynı oturumda, dönüşümlü ölçülüyor ve aralık raporlanıyor.
-4. **Ders kitabı çözümü önce ters tepti:** opacity'ye geçmek 80 katmanla yavaşlattı; katman sayısını 20'ye indirmek çözdü.
+#### 2. `requestAnimationFrame` ile birleştir + toplu güncelle
+Mesajlar bir `Map<productId, Tick>`'e gider; bir karedeki ilk ekleme, her şeyi tek seferde aktaran tek bir rAF planlar.
+- **Neden:** ekran saniyede en fazla ~60 durum gösterebilir. Kimsenin göremeyeceği ara değerleri render etmek
+  tamamen israftır. Store güncellemeleri mesaj hızıyla değil, karelerle sınırlanır.
+- **Bedeli:** **birleştirilen ara değerler hiç gösterilmez.** "Son fiyat" listesi için doğru; her olayın önemli olduğu
+  işlem akışı veya emir geçmişi için yanlış. Bir değer tamponda en fazla bir kare bekleyebilir (ölçüldü: net gecikme
+  kaybı yok, çünkü rAF içinde render etmek aynı karenin boyamasına yetişir).
+
+#### 3. Satır bazlı abonelik + yapısal paylaşım
+`applyTicks`, `rows` haritasını bir kez kopyalar ve yalnızca değişen kayıtları değiştirir; her memo'lu `Row`
+`s.rows[id]`'yi seçer.
+- **Neden:** "bir mesaj 20 satırı yeniden render eder" durumunu "değişen bir parite tek satırı render eder"e çevirir.
+- **Bedeli:** 1 yerine 20 store aboneliği (önemsiz); değişmezlik disiplinine dayanır, bu da testlerle güvence
+  altında (`applyTicks` dokunulmayan satırların kimliğini korur).
+
+#### 4. Naif sürümü kayırmayan bir simülatör
+Her simüle mesaj, gerçek bir WebSocket mesajı gibi `MessageChannel` ile **kendi görevinde** gönderilir ve işlendiği
+anda değil, üretildiği anda zaman damgası alır.
+- **Neden:** React 18+ aynı görevdeki güncellemeleri toplar. Tek döngüde 10 güncelleme yapan bir simülatör React'in
+  bunları birleştirmesine izin verir ve naif sürümün maliyetini gizlerdi. Üretim anında damgalamak, tıkanmış görev
+  kuyruğunda bekleyen sürenin gecikmeye yansımasını sağlar. `setInterval` 1000/sn'ye ulaşamaz (≥ 4 ms sınırı), bu
+  yüzden 10 ms'lik bir pompa `geçen süre × hız` kadar mesaj üretir ve küsuratı bir sonrakine taşır.
+- **Bedeli:** ana iş parçacığı boğulduğunda 250 ms'lik yetişme sınırı mesaj düşürür (sonuçlarda belgelendi:
+  naif sürüm 1000 mesaj/sn'nin yalnızca 574–666'sını işleyebildi).
+
+#### 5. Yeniden bağlanma: ayrı ve test edilebilir bir durum makinesi
+`ReconnectingSocket` ne Coinbase'i ne de React'i bilir.
+- **Eşit (*equal*) jitter'lı üstel geri çekilme:** bekleme ∈ [tavan/2, tavan], tavan = 500 ms × 2ⁿ, en fazla 30 sn.
+  Jitter bir kesintiden sonra istemcileri dağıtır (hepsi aynı anda saldırmaz); "tam" yerine "eşit" jitter, beklemenin
+  büyümeye devam etmesini garanti eder, ara sıra ~0 ms'de yeniden denemez.
+- **Deneme sayacı `open`'da değil, ilk *mesajda* sıfırlanır.** Bağlantıyı kabul edip hemen kapatan bir sunucu,
+  aksi hâlde istemcileri hızlı bir deneme döngüsüne hapsederdi. (Mutasyon testiyle doğrulandı: sıfırlamayı `open`'a
+  taşımak tam olarak o testi bozuyor.)
+- **Bekçi (watchdog):** 10 sn mesaj gelmezse soket ölü sayılır ve yeniden bağlanılır. Hiç `onclose` tetiklemeyen
+  yarı açık TCP bağlantılarını yakalar. Her mesajda bir zamanlayıcı sıfırlamak yerine son mesaj zamanını kaydeder
+  ve saniyede bir kontrol eder.
+- Her yeniden bağlanmada **yeniden abone olur**; atılmış soketlerden gelen **geç olayları yok sayar**; hâlâ
+  `CONNECTING` olan bir soketi ancak açıldığında kapatır (tarayıcı uyarısını önler); `online` olayında beklemeyi atlar.
+
+#### 6. Ölçümü React'in dışında tut
+Sayaçlar düz bir nesnede (`PerfMonitor`) durur; panel saniyede bir anlık görüntü okur.
+- **Neden:** sayaçlar React state'i olsaydı, render'ları ölçmek render'a sebep olurdu.
+
+#### 7. Flash: satır başına tek, yalnızca compositor'da çalışan katman
+Rengi satırın `::after` katmanı taşır; yalnızca `opacity` animasyonla değişir. Yeniden başlatma, `flashSeq`'in tek/çift
+olmasına göre birebir aynı tanımlı iki keyframe (`flash-a` / `flash-b`) arasında geçişle yapılır; hiçbir DOM düğümü
+yeniden oluşturulmaz.
+- **Neden:** animasyon sürerken yeniden boyama olmaz ve animasyonlar neredeyse her karede yeniden başlarken kurulacak
+  yalnızca 20 katman vardır (bkz. [ders #6](#tr-dersler)).
+- **Bedeli:** bir `<tr>` üzerinde `position: relative`'e dayanır (modern tablo düzeni destekliyor).
+  `prefers-reduced-motion` açıkken flash kapalıdır.
+
+<a id="tr-karar-8"></a>
+
+#### 8. Emir defteri: sıralı diziler, `level2_batch`, görünmeyen değişiklikleri atla
+Her taraf tüm seviyelerin (BTC için ~34.000) sıralı bir dizisidir ve ikili aramayla güncellenir.
+- **Neden `level2_batch`:** Coinbase'in `level2` kanalı artık kimlik doğrulama istiyor; `level2_batch` herkese açık
+  (güncellemeler 50 ms'de bir toplanır) ve demoyu ücretsiz ve anahtarsız tutar.
+- **Neden sıralı dizi:** ilk 10'u gösteriyoruz ama her seviyeyi tutmak zorundayız, çünkü en iyi fiyat silinince bir
+  sonraki ortaya çıkar. İkili arama + splice basit ve önbellek dostudur; rastgele bir model testine ve canlı bir
+  tutarlılık testine (`npm run test:live`) karşı doğrulandı.
+- **Render atlama:** panel her güncellemede değil, yalnızca *görünen* merdivenin imzası değiştiğinde rAF içinde çizilir.
+- **Yeniden senkronizasyon:** parite değişimi, yeniden bağlanma veya bozuk bir mesaj defteri atar ve yanlış olabilecek
+  bir defteri yamamak yerine taze bir snapshot bekler.
+- **Bedeli:** 890 KB'lık BTC snapshot'ı ana iş parçacığında ayrıştırılır: 1×'te 14–24 ms, 6×'te bir kez 66–83 ms'lik
+  kare ([ölçümler](docs/measurements.md#order-book)). Web Worker düşünüldü ve ertelendi.
+
+#### 9. Veri canlı değilse söyle
+- **Bayatlık bağlantı düzeyindedir**, parite başına değil: bir dakikadır işlem görmeyen sessiz bir parite hâlâ en son
+  fiyatını gösterir. Kaynak yeniden bağlanıyorsa *ve* daha önce canlı veri gösterildiyse fiyatlar hemen soluklaşır ve
+  2 sn sonra bir uyarı bandı çıkar (1 sn'lik "Drop connection" demosu bant göstermesin diye).
+- **Eski ve yeni akış karışmaz:** ekrandaki satırdan eski bir tick atılır ve sayılır.
+- **Sıfırlarla doldurulmuş grafik yok:** HTTP hataları tekrar deneme düğmeli bir hata durumuna dönüşür; boş yanıt
+  "işlem yok" der; yeniden bağlanınca geçmiş, boşluğu doldurmak için arka planda yeniden çekilir.
+- **Yolda bulunan:** `WebSocket` kurucusunun kendisi hata fırlatırsa (örneğin bir CSP `SecurityError`), hiçbir kapanış
+  olayı tetiklenmez; uygulama sonsuza dek "Connecting…"ta kalıyordu. Artık geri çekilip yeniden deniyor.
+
+### Nasıl ölçülüyor
+
+- **Gecikme:** *verinin hazır olduğu an* → *değerin göründüğü karenin boyamasının hemen sonrası*. Kare döngüsü
+  rAF'tan bir `MessageChannel` görevi gönderir; bu görev o karenin stil/düzen/boyamasından sonra çalışır.
+- **Ana iş parçacığı (JS):** store güncellemesinden React'in commit'i bitene kadar. React 19, dışarıdan tetiklenen
+  güncellemeleri bir mikro görevde render eder; güncellemeden sonra kuyruğa alınan bir mikro görev commit'ten sonra çalışır.
+  Bu sıra iki yolda da deneysel olarak doğrulandı (3.054/3.054 ve 198/198 örnek).
+- Yalnızca production build'ler, sekme önde (gizli sekmeler rAF'ı ~1/sn'ye kısar), 3 sn ısınma, her hız için
+  5 × 1 sn örnek, build'ler aynı oturumda **dönüşümlü** ölçülür.
+- Tekrarlamak için: build alın, `npx next start -p 3001`, sayfayı açın, [`scripts/measure.js`](scripts/measure.js)
+  dosyasını DevTools konsoluna yapıştırın.
+
+<a id="tr-dersler"></a>
+
+### Dersler (post-mortem)
+
+Beklendiği gibi gitmeyenler ve öğrettikleri.
+
+**1. Naif sürüm hızlı bir dizüstünde "çalışıyordu".**
+1000 mesaj/sn'de naif sürüm M2'de 60 FPS tuttu. Tahmin (mesaj başına 20 render) tam doğruydu, ama FPS ve gecikme bunu
+göstermedi. Ana iş parçacığı metriği eklenince her saniyenin %14–23'ünün (oturuma göre) anlamsız render'lara gittiği
+ortaya çıktı; 6× CPU yavaşlatma bunu 1000 mesaj/sn'de 8,5–10,2 FPS ve 430 ms ortalama gecikmeye çevirdi.
+*Ders: FPS geriden gelen, gürültülü bir göstergedir. İşi ölçün ve ortamı belirtin; cihaz olmadan "hızlı" bir şey ifade etmez.*
+
+**2. İlk ölçümümüz optimizasyonun gecikmeyi kötüleştirdiğini söyledi.**
+Optimize sürümün gecikmesi 25 ms, naifinki 9 ms okundu. Hata ölçüm aracındaydı: bitiş noktası "commit'ten sonraki ilk
+rAF" idi, ama optimize sürüm commit'i *rAF içinde* yapıyor, bu yüzden bir sonraki rAF koca bir kare sonra geliyor.
+Bitiş noktası "bu karenin boyamasından sonra" olarak yeniden tanımlanınca (iki sürüme de aynen uygulandı) optimize
+sürümün gecikmesi ~11 ms çıktı.
+*Ders: bir sonuç mekanizmayla çelişiyorsa, koddan önce ölçümden şüphelenin.*
+
+**3. İki ölçüm hatası daha.** Gecikme örnekleri zaman damgasına göre tekilleştiriliyordu, ama simülatör bir pompanın
+tüm mesajlarını tek bir zamanla damgalıyor; bu yüzden 1000 mesaj yalnızca 799 örnek üretti. Ölçüm betiği de bir halka
+tamponun uzunluğunun artmasını bekliyordu; tampon dolunca uzunluk hiç artmadığı için kullanıcının tarayıcısında takıldı.
+
+**4. Aynı kod 211–226 ms/sn ölçüldü, bir saat sonra 125–149 ms/sn.**
+Isınma, güç durumu ve arka plan sekmeleri mutlak sayıları çok oynatır. Çözüm yöntemseldi: yalnızca art arda,
+dönüşümlü ölçülen build'leri karşılaştırın ve aralık raporlayın.
+
+**5. Gerçeklik varsayımlardan farklıydı.** Coinbase "onlarca" değil ~95–160 mesaj/sn gönderiyor ve dalgalı geliyor
+(aynı 5 saniyede 24–256 mesaj/sn). Ortalamalara değil, dalgalara göre tasarlayın.
+
+**6. Kalan darboğaz JavaScript değildi ve ders kitabı çözümü işe yaramadan önce ters tepti.**
+6×'te optimize sürüm ana iş parçacığının yalnızca %6–9'unu JS'e harcıyordu, yine de ~33–53 FPS'te tıkanıyordu. Şüpheli
+boyamaydı: flash `background-color`'ı animasyonla değiştiriyordu, bu da her karede yeniden boyama demek. Ders kitabı
+çözümü yalnızca bir compositor özelliği olan `opacity`'yi değiştirmek. [`perf/opacity-flash`](https://github.com/aysecetin/tickstream/tree/perf/opacity-flash)
+dalında geliştirildi, üç build tek oturumda dönüşümlü ölçüldü
+([ayrıntılar](docs/measurements.md#paint-experiment-opacity-flash)):
+
+| 6× CPU, FPS / ort. gecikme | `background-color` | `opacity`, **hücre** başına katman (80 katman) | `opacity`, **satır** başına katman (20 katman) |
+|---|---:|---:|---:|
+| 100 mesaj/sn | 44,1–48,2 / 46–53 ms | 47,5–60,0 / 17–55 ms | **60,0 / 14 ms** |
+| 1000 mesaj/sn | 40,9–49,4 / 45–71 ms | 10,4–18,7 / 140–266 ms | **59,6–60,0 / 19–27 ms** |
+
+İlk opacity denemesi (hücre başına bir katman) 1000 mesaj/sn'de açık bir **gerilemeydi**; 2 oturumda 4 turda tekrarlandı.
+O hızda her parite neredeyse her karede güncellenir, yani her karede düzinelerce animasyon *yeniden başlar* ve her
+başlangıç/bitiş tarayıcıya bir compositor katmanı kurdurup söktürür. Katmanı hücreden satıra taşımak (aynı görüntü, aynı
+yeniden başlama sıklığı, 4× daha az katman) en kötü seçeneği en iyiye çevirdi: her hızda, 6×'te bile 60 FPS. Yayındaki sürüm bu.
+*Ders: "yalnızca opacity/transform'u animasyonla değiştir" kuralı* çalışan *animasyon için geçerlidir. Animasyonların ne
+sıklıkla başladığı veya kaç katman oluşturduğu hakkında bir şey söylemez. Yüksek frekanslı bir akışta yeniden başlama
+maliyeti × katman sayısı baskın çıkar. (FPS'ten çıkarım; henüz bir Performance kaydıyla doğrulanmadı.)*
+
+**7. 6× yavaşlatmada 100 mesaj/sn sonuçları belirsizdi** (iki build de çok dalgalandı). Bu, sayfa yüklendikten sonra
+ölçülen ilk hızdı; betik artık başlamadan önce fazladan 5 sn bekliyor.
 
 ### Yerelde çalıştırma
 
@@ -457,9 +627,41 @@ npm run typecheck && npm run lint
 npm run build && npm start
 ```
 
+### Testler
+
+14 dosyada 168 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
+
+| Alan | Neler kapsanıyor |
+|---|---|
+| `parse` | geçerli ticker, `Number("")` tuzağı, bozuk JSON, ikili mesajlar, hata/abonelik mesajları |
+| `tick-buffer` | kare başına tek aktarım, birleştirme, boşta kare yok, `dispose`, `onFlush` hata fırlatınca toparlanma |
+| `backoff` | ikiye katlama, eşit jitter sınırları, 30 sn tavan, çok büyük denemelerde taşma, istemciler arası dağılım |
+| `reconnecting-socket` | bağlantı zaman aşımı, kurucunun hata fırlatması, yeniden bağlanma + yeniden abonelik, büyüyen beklemeler, ilk mesajda sıfırlama, eski olayların yalıtımı, bekçi, beklerken / bağlanırken `stop` |
+| `simulator` | 10–1000/sn hız doğruluğu, küsurat taşıma, arka planda yetişme sınırı, gecikmeye dahil kuyruk beklemesi |
+| `ticker-store` | yön/flash mantığı, değişmezlik, toplu güncelleme başına tek bildirim, dokunulmayan satırların kimliği, sırası bozuk tick'i atma, bayatlık seçicisi |
+| `book/*` | sıralı seviyeler + ikili arama, snapshot/güncelleme/sıfır miktarlı seviyeyi silme, rastgele model kontrolü, `level2_batch` ayrıştırma, seçim değişimi / kopma / bozuk mesajda yeniden senkronizasyon, merdiven |
+| `chart/candles` | mum ayrıştırma, canlı son nokta birleştirme, SVG path, HTTP yükleniyor/hata/boş/iptal durumları |
+| `StaleNotice`, `list-nav` | 2 sn bekleme süresi ve veri yaşı, klavye gezinmesi |
+| `perf/monitor` | saniye başına oranlar, ort./p95/maks., pencere sıfırlama, bellek sınırı |
+
+Zamanlayıcılar sahtedir (`vi.useFakeTimers`) ve `WebSocket` bellek içi bir taklitle değiştirilir; bu yüzden 30 sn'lik
+bir geri çekilme testi milisaniyeler içinde çalışır.
+
+<a id="tr-sinirlamalar"></a>
+
 ### Sınırlamalar ve sonraki adımlar
 
-- 6× CPU'da BTC emir defterine geçiş bir kez 66–83 ms'lik kare kaybettiriyor; snapshot ayrıştırması bir Web Worker'a taşınabilir.
-- Coinbase gecikmesi `onmessage`'dan ölçülüyor; ağ ve tarayıcı içi bekleme görünmüyor. Bu yüzden önce/sonra karşılaştırması simülatörle yapıldı.
-- 20 satır sanallaştırma gerektirmez; binlerce satır gerektirirdi.
-- İzleme listesinin genel 10 saniyelik bekçisi, emir defterinin kullandığı `heartbeat` kanalıyla daha sıkı hâle getirilebilir.
+- **Katman çalkantısı açıklaması** (ders #6) FPS'ten çıkarıldı; Paint ile Layerize/Commit sürelerini karşılaştıran bir
+  Performance kaydı bunu doğrular.
+- **Coinbase gecikmesi** `onmessage`'dan ölçülüyor; ağ ve tarayıcı içi kuyruk beklemesi görünmüyor.
+  Bu yüzden önce/sonra karşılaştırması simülatörle yapılıyor.
+- **20 satır** sanallaştırma gerektirmez; binlerce satır gerektirirdi (yalnızca görünen satırları render etmek).
+- Çok daha yüksek hızlarda **ayrıştırma bir Web Worker'a taşınabilir**, böylece ana iş parçacığı yalnızca çizer. İlk aday
+  emir defteri snapshot'ı: 6× CPU'da BTC'ye geçiş bir kez 66–83 ms'lik kareye mal oluyor.
+- Coinbase'in `heartbeat` kanalı (emir defteri soketi zaten kullanıyor), izleme listesinin genel 10 sn'lik bekçisinin
+  yerine daha sıkı bir canlılık sinyali olabilir.
+- **Emir defteri snapshot ayrıştırması** ana iş parçacığında kalıyor; sayılar için karar 8'e bakın.
+- **İki soket** (ticker + emir defteri) parçaları bağımsız tutar; tek ortak soket bağlantı sayısını yarıya indirir,
+  ama parçaları birbirine bağlar.
+
+[↑ English](#en)
