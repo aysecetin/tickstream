@@ -51,37 +51,77 @@
 }
 
 /*
- * Flash: two keyframes with identical content but different names.
- * The class toggles a↔b by flashSeq parity; a change in animation-name
- * makes the browser restart the animation. No DOM element is recreated.
+ * Flash: the color never animates, only the opacity of an overlay layer.
+ *
+ * background-color is a paint property: animating it means repainting the row on every
+ * frame. opacity is a compositor property: the overlay is painted once, then the GPU only
+ * changes how transparent that layer is, so the animation needs no repaint.
+ *
+ * Each cell gets a ::after that covers it (inset: 0). Its color is fixed per direction (up/down);
+ * the keyframes only touch opacity. z-index: 0 on the cell creates a stacking context, so the
+ * overlay (z-index: -1) sits above the cell's background but BELOW the text, like the old
+ * background did. No will-change: that would keep 80 GPU layers alive permanently; the browser
+ * promotes the overlay to its own layer while an opacity animation is running anyway.
+ *
+ * Restart trick (unchanged): two keyframes with identical content but different names. The class
+ * toggles a↔b by flashSeq parity; a change in animation-name makes the browser restart the
+ * animation. flashSeq increments on every price change, so parity flips on every update,
+ * including an up→down switch. No DOM element is recreated.
  */
-@keyframes flash-up-a {
-  from { background-color: rgb(22 199 132 / 0.28); }
-  to { background-color: transparent; }
-}
-@keyframes flash-up-b {
-  from { background-color: rgb(22 199 132 / 0.28); }
-  to { background-color: transparent; }
-}
-@keyframes flash-down-a {
-  from { background-color: rgb(234 57 67 / 0.28); }
-  to { background-color: transparent; }
-}
-@keyframes flash-down-b {
-  from { background-color: rgb(234 57 67 / 0.28); }
-  to { background-color: transparent; }
+.flashUpA > td,
+.flashUpB > td,
+.flashDownA > td,
+.flashDownB > td {
+  position: relative;
+  z-index: 0;
 }
 
-.flashUpA { animation: flash-up-a 600ms ease-out; }
-.flashUpB { animation: flash-up-b 600ms ease-out; }
-.flashDownA { animation: flash-down-a 600ms ease-out; }
-.flashDownB { animation: flash-down-b 600ms ease-out; }
+.flashUpA > td::after,
+.flashUpB > td::after,
+.flashDownA > td::after,
+.flashDownB > td::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0; /* resting state: invisible; only visible while the animation runs */
+  pointer-events: none;
+}
+
+.flashUpA > td::after,
+.flashUpB > td::after {
+  background-color: rgb(22 199 132 / 0.28);
+}
+
+.flashDownA > td::after,
+.flashDownB > td::after {
+  background-color: rgb(234 57 67 / 0.28);
+}
+
+@keyframes flash-a {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes flash-b {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.flashUpA > td::after,
+.flashDownA > td::after {
+  animation: flash-a 600ms ease-out;
+}
+
+.flashUpB > td::after,
+.flashDownB > td::after {
+  animation: flash-b 600ms ease-out;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .flashUpA,
-  .flashUpB,
-  .flashDownA,
-  .flashDownB {
+  .flashUpA > td::after,
+  .flashUpB > td::after,
+  .flashDownA > td::after,
+  .flashDownB > td::after {
     animation: none;
   }
 }

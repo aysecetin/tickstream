@@ -92,6 +92,64 @@ variance is large, so **ranges across runs** are shown rather than a single aver
   thread.** The remaining cost is the browser's own style/layout/paint. Prime suspect: the flash
   effect animates `background-color`, which forces a repaint every frame while it runs.
 
+## Paint experiment: opacity flash
+
+**Hypothesis.** At 6× the optimized build uses only ~6–9% of the main thread for JS but stays well
+below 60 FPS, so the rest is the browser's own work. Suspect: the flash animates `background-color`
+on the `<tr>`, a paint property, so every frame of a running flash repaints the row.
+
+**Change** (branch `perf/opacity-flash`). The color no longer animates. Each cell gets a `::after`
+overlay (`position: absolute; inset: 0`) with a fixed up/down color, and only its `opacity` animates
+(1 → 0, 600 ms). `opacity` is a compositor property: the overlay is painted once and the GPU fades it.
+The a↔b keyframe-parity restart trick and `prefers-reduced-motion` are kept. Visually identical. No
+`will-change` (it would keep 80 layers alive permanently).
+
+**Method.** Same session, same Brave tab setup, 6× CPU, alternating builds: `main` (de8b7b1,
+`background-color` flash) on :3004, opacity build on :3003. Order: 3004, 3003, 3004, 3003.
+One 3004 run was discarded: during its 500 msg/s window the tab was hidden (FPS 0, 0 renders,
+only 126 msg/s delivered).
+
+| Rate | Flash | FPS | Latency avg | p95 | Main thread (JS) | Delivered msg/s |
+|---|---|---:|---:|---:|---:|---:|
+| 100 | background-color | 30.8–41.2 | 59–93 ms | 85–161 ms | 45–51 ms/s | 99–101 |
+| 100 | **opacity** | **57.2–59.8** | **17–26 ms** | **24–44 ms** | 73–93 ms/s | 100 |
+| 500 | background-color | 13.3–36.7 | 72–192 ms | 102–246 ms | 31–53 ms/s | 497 |
+| 500 | **opacity** | **31.8–44.9** | **61–86 ms** | **85–109 ms** | 57–62 ms/s | 491 |
+| 1000 | **background-color** | **20.6–35.6** | **84–130 ms** | **138–171 ms** | 46–75 ms/s | 975–1029 |
+| 1000 | opacity | 11.3–12.1 | 237–244 ms | 271–311 ms | 36–44 ms/s | 999–1022 |
+
+(Two runs per build. Delivered > 1000 is 1-second window jitter.)
+
+**Result: the hypothesis holds only partly. The opacity flash wins at low/medium rates and loses
+badly at 1000 msg/s, in both runs.**
+
+- **100 msg/s:** clear win. Opacity runs at ~60 FPS even at 6×; latency drops 3–4×. Its *worst*
+  run beats the background-color *best* run on FPS and latency. (Earlier, 100 msg/s looked
+  inconclusive at 6×. That was probably the paint cost, not load noise.)
+- **500 msg/s:** better in both runs (FPS 32–45 vs 13–37, latency lower), but the FPS ranges
+  overlap, so it's a likely win, not a proven one.
+- **1000 msg/s:** clear **regression**. Opacity drops to ~11–12 FPS and ~240 ms latency; the
+  background-color build stays at 21–36 FPS. Both runs agree, and JS is *lower* (36–44 ms/s), so
+  the extra cost is inside the browser, not in our code.
+- JS ms/s is higher for opacity at 100 msg/s because it runs ~2× as many frames: more rAF flushes,
+  each with fixed overhead. Renders per second are the same.
+
+**Likely cause of the 1000 msg/s regression (hypothesis, not yet verified with a trace).** At
+1000 msg/s every coin updates about every frame, so the a↔b class flips and the animation
+*restarts* on almost every frame, on 80 overlays (20 rows × 4 cells). An opacity animation is cheap
+while it *runs*, but each start needs the browser to create a composited layer for the overlay,
+rasterize it and hand the animation to the compositor; each end tears it down. When flashes rarely
+overlap, that one-time cost is far smaller than repainting on every frame. When nearly every
+overlay restarts every frame, the browser pays layer setup over and over, and that ends up costing
+more than simply repainting a few rows. Ways to check / fix: a Performance trace comparing
+Paint vs. Layerize/Commit time; one overlay per row instead of per cell (20 layers instead of 80);
+a permanent `will-change: opacity` (no layer churn, at the cost of always-on layers); or skipping
+restarts for rows that are already flashing.
+
+**Takeaway.** "Animate only opacity/transform" is a rule about the *running* animation. It doesn't
+account for how often animations start. Under a high-frequency feed, restart cost dominates, so
+the right choice depends on the update rate. That's why we measure instead of assuming.
+
 ## Earlier naive-only runs (superseded)
 
 Before the final method existed, the naive build was measured alone. These numbers used an
