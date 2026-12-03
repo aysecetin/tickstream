@@ -3,10 +3,6 @@
 **Live demo: [tickstream-azure.vercel.app](https://tickstream-azure.vercel.app)**. Try the simulator at
 1000 msg/s, then press **Drop connection** to watch it reconnect.
 
-[![Demo video: watchlist, selection, chart and order book, simulator at 1000 msg/s, drop and reconnect](docs/demo-poster.jpg)](https://tickstream-azure.vercel.app/demo.mp4)
-
-▶ **[Demo video](https://tickstream-azure.vercel.app/demo.mp4)** (54 s, silent, English + Turkish subtitles)
-
 **Screenshots** (taken from the live site):
 
 | Live Coinbase data: watchlist, chart, order book | Selected pair: 24h chart + order book |
@@ -40,9 +36,6 @@ version, measured the same way.
 | **Failed experiment** | The textbook "animate only opacity" fix made things *worse* at first (80 layers); one overlay per row (20 layers) was the fastest ([post-mortem #6](#post-mortem)). Four bugs in our own measurement tools were found and fixed along the way. |
 | **Measured result** | 6× CPU, 1000 msg/s: **59.6–60 FPS, 19–27 ms latency** vs. 8.5–10.2 FPS / 430 ms naive ([results](#results)). |
 | **Limitations** | Honest list [below](#limitations--next-steps): e.g. at 6× a BTC order book switch still costs one 66–83 ms frame. |
-
-**Demo video flow:** [`docs/demo-script.md`](docs/demo-script.md) (watchlist → selection → chart + order book →
-simulator at 1000 msg/s → drop connection and recovery).
 
 ## Results
 
