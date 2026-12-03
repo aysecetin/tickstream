@@ -37,16 +37,24 @@ export interface ReconnectingSocketOptions {
    * Catches "silent" drops (half-open TCP, network switch).
    */
   staleAfterMs?: number;
+  /**
+   * If the handshake doesn't complete within this window, give up on the socket and go
+   * through the normal reconnect path (ms). Without it, a handshake that hangs (e.g. packets
+   * silently dropped) can leave the UI on "Connecting…" for a minute or more.
+   */
+  connectTimeoutMs?: number;
   createSocket?: (url: string) => WebSocketLike;
   now?: () => number;
 }
 
 const DEFAULT_STALE_AFTER_MS = 10_000;
+const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
 
 /**
  * A WebSocket that reconnects automatically.
  *
  *   connecting ──open──▶ open ──dropped / went silent──▶ reconnecting ──wait over──▶ connecting
+ *       └──── handshake timed out ─────────────────────────▶ reconnecting
  *   any state ──stop()──▶ closed
  *
  * Design decisions:
@@ -55,6 +63,7 @@ const DEFAULT_STALE_AFTER_MS = 10_000;
  *   accepts and then immediately closes, the counter must not reset, or we'd loop
  *   on fast retries.
  * - Watchdog: no message for `staleAfterMs` → the socket is considered dead.
+ * - Connect timeout: the watchdog only runs once open, so the handshake has its own deadline.
  * - Every socket gets its own handlers; events arriving late from an old socket are ignored.
  */
 export class ReconnectingSocket {
@@ -62,6 +71,7 @@ export class ReconnectingSocket {
   private readonly createSocket: (url: string) => WebSocketLike;
   private readonly now: () => number;
   private readonly staleAfterMs: number;
+  private readonly connectTimeoutMs: number;
 
   private ws: WebSocketLike | null = null;
   private stopped = true;
@@ -72,12 +82,14 @@ export class ReconnectingSocket {
   private lastMessageAt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private watchdogTimer: ReturnType<typeof setInterval> | null = null;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: ReconnectingSocketOptions) {
     this.opts = options;
     this.createSocket = options.createSocket ?? ((url) => new WebSocket(url));
     this.now = options.now ?? Date.now;
     this.staleAfterMs = options.staleAfterMs ?? DEFAULT_STALE_AFTER_MS;
+    this.connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   }
 
   start(): void {
@@ -122,8 +134,17 @@ export class ReconnectingSocket {
     const ws = this.createSocket(this.opts.url);
     this.ws = ws;
 
+    // Handshake deadline: if it never opens, treat it like a drop.
+    this.connectTimer = setTimeout(() => {
+      this.connectTimer = null;
+      if (this.ws !== ws) return;
+      this.discard(ws);
+      this.handleClosed(ws);
+    }, this.connectTimeoutMs);
+
     ws.onopen = () => {
       if (this.ws !== ws) return;
+      this.clearConnectTimer();
       this.lastMessageAt = this.now();
       this.startWatchdog();
       this.opts.onStatus("open");
@@ -150,6 +171,7 @@ export class ReconnectingSocket {
   private handleClosed(ws: WebSocketLike): void {
     if (this.ws !== ws) return; // late event from an old socket
     this.ws = null;
+    this.clearConnectTimer();
     this.stopWatchdog();
     if (this.stopped) return;
     this.scheduleReconnect();
@@ -192,9 +214,15 @@ export class ReconnectingSocket {
     this.watchdogTimer = null;
   }
 
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) clearTimeout(this.connectTimer);
+    this.connectTimer = null;
+  }
+
   private clearTimers(): void {
     if (this.retryTimer !== null) clearTimeout(this.retryTimer);
     this.retryTimer = null;
+    this.clearConnectTimer();
     this.stopWatchdog();
   }
 

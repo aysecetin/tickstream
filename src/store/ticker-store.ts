@@ -40,6 +40,12 @@ interface TickerState {
   status: ConnectionStatus;
   /** Only while status === "reconnecting": attempt number and next try time. */
   reconnect: ReconnectInfo | null;
+  /**
+   * Since when (Date.now()) the source has been trying but not live. null while open, idle
+   * or stopped. Lets the UI say "can't reach Coinbase" after a while, based on time rather
+   * than attempt count (a quick drop/recover shouldn't flash a warning).
+   */
+  offlineSince: number | null;
   lastError: string | null;
   source: SourceKind;
   /**
@@ -62,6 +68,7 @@ export const useTickerStore = create<TickerState>()((set) => ({
   rows: {},
   status: "idle",
   reconnect: null,
+  offlineSince: null,
   lastError: null,
   dropRequests: 0,
   source: "coinbase",
@@ -85,6 +92,10 @@ export const useTickerStore = create<TickerState>()((set) => ({
     set((state) => ({
       status,
       reconnect: status === "reconnecting" ? (info ?? null) : null,
+      offlineSince:
+        status === "connecting" || status === "reconnecting"
+          ? (state.offlineSince ?? Date.now()) // keep the start of the current outage
+          : null,
       lastError: status === "open" ? null : state.lastError,
     })),
   setError: (message) => set({ lastError: message }),
@@ -94,7 +105,7 @@ export const useTickerStore = create<TickerState>()((set) => ({
     set((state) =>
       state.source === source
         ? state
-        : { source, rows: {}, status: "idle", reconnect: null, lastError: null },
+        : { source, rows: {}, status: "idle", reconnect: null, offlineSince: null, lastError: null },
     ),
   setSimRate: (simRate) => set({ simRate }),
   requestDrop: () => set((state) => ({ dropRequests: state.dropRequests + 1 })),

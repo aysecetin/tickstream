@@ -157,3 +157,42 @@
   outline: 2px solid #4c8dff;
   outline-offset: 1px;
 }
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid #5a4a12;
+  border-radius: 8px;
+  background: rgb(240 185 11 / 0.08);
+  font-size: 13px;
+}
+
+.noticeButton {
+  padding: 6px 12px;
+  border: 1px solid #4c8dff;
+  border-radius: 6px;
+  background: transparent;
+  color: #8fb6ff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.noticeButton:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: 1px;
+}
+
+.simulatedLabel {
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  border-left: 3px solid #4c8dff;
+  background: rgb(76 141 255 / 0.08);
+  color: #8fb6ff;
+  font-size: 12px;
+}

@@ -85,3 +85,33 @@ describe("applyTicks (batched store update)", () => {
     expect(notifications).toBe(0);
   });
 });
+
+describe("offlineSince (outage start time)", () => {
+  it("is set when connecting starts, kept across retries, cleared once open", () => {
+    const { setStatus } = useTickerStore.getState();
+    setStatus("open");
+    expect(useTickerStore.getState().offlineSince).toBeNull();
+
+    setStatus("connecting");
+    const since = useTickerStore.getState().offlineSince;
+    expect(since).toEqual(expect.any(Number));
+
+    setStatus("reconnecting", { attempt: 1, retryInMs: 500, retryAt: 0 });
+    setStatus("connecting");
+    expect(useTickerStore.getState().offlineSince).toBe(since); // same outage
+
+    setStatus("open");
+    expect(useTickerStore.getState().offlineSince).toBeNull();
+  });
+
+  it("is cleared when the source is stopped or changed", () => {
+    const { setStatus, setSource } = useTickerStore.getState();
+    setStatus("connecting");
+    setStatus("closed");
+    expect(useTickerStore.getState().offlineSince).toBeNull();
+
+    setStatus("connecting");
+    setSource(useTickerStore.getState().source === "coinbase" ? "simulator" : "coinbase");
+    expect(useTickerStore.getState().offlineSince).toBeNull();
+  });
+});

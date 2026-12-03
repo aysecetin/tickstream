@@ -3,6 +3,7 @@
 import { useTickSource } from "@/hooks/useTickSource";
 import { useTickerStore } from "@/store/ticker-store";
 import { ConnectionBadge } from "./ConnectionBadge";
+import { ConnectionHelp } from "./ConnectionHelp";
 import { PerfPanel } from "./PerfPanel";
 import { SourceControls } from "./SourceControls";
 import styles from "./Dashboard.module.css";
@@ -11,6 +12,7 @@ import { Watchlist } from "./Watchlist";
 export function Dashboard() {
   useTickSource();
   const lastError = useTickerStore((s) => s.lastError);
+  const simulated = useTickerStore((s) => s.source === "simulator");
 
   return (
     <main className={styles.main}>
@@ -20,7 +22,13 @@ export function Dashboard() {
       </header>
       <SourceControls />
       <PerfPanel />
+      <ConnectionHelp />
       {lastError && <p className={styles.error}>{lastError}</p>}
+      {simulated && (
+        <p className={styles.simulatedLabel}>
+          Simulated data: prices are generated in your browser, not real market prices.
+        </p>
+      )}
       <Watchlist />
     </main>
   );

@@ -41,7 +41,7 @@ class FakeWebSocket implements WebSocketLike {
 
 const MAX_JITTER = () => 0.999999; // deterministic: always the upper bound of the backoff
 
-function setup(staleAfterMs = 10_000) {
+function setup(staleAfterMs = 10_000, connectTimeoutMs = 10_000) {
   const sockets: FakeWebSocket[] = [];
   const statuses: Array<{ status: SocketStatus; info?: ReconnectInfo }> = [];
   const messages: unknown[] = [];
@@ -52,6 +52,7 @@ function setup(staleAfterMs = 10_000) {
     onStatus: (status, info) => statuses.push(info ? { status, info } : { status }),
     backoff: { random: MAX_JITTER },
     staleAfterMs,
+    connectTimeoutMs,
     createSocket: () => {
       const ws = new FakeWebSocket();
       sockets.push(ws);
@@ -201,6 +202,53 @@ describe("ReconnectingSocket: drop & watchdog", () => {
     vi.advanceTimersByTime(2_000); // 11 s of silence
     expect(statusNames().at(-1)).toBe("reconnecting");
     expect(sockets[0]?.closeCalls).toBe(1);
+  });
+});
+
+describe("ReconnectingSocket: connect timeout", () => {
+  it("a handshake that never completes is abandoned after the timeout → reconnecting", () => {
+    const { socket, sockets, statusNames } = setup(10_000, 10_000);
+    socket.start();
+
+    vi.advanceTimersByTime(9_999);
+    expect(statusNames()).toEqual(["connecting"]); // still waiting
+
+    vi.advanceTimersByTime(1);
+    expect(statusNames().at(-1)).toBe("reconnecting");
+
+    vi.advanceTimersByTime(500); // backoff for attempt 1
+    expect(sockets).toHaveLength(2);
+  });
+
+  it("the abandoned socket is closed if it opens late, and can't take over", () => {
+    const { socket, sockets, statusNames } = setup(10_000, 1_000);
+    socket.start();
+    const slow = sockets[0];
+    vi.advanceTimersByTime(1_000);
+
+    slow?.serverOpen(); // handshake finally completes, too late
+    expect(slow?.closeCalls).toBe(1);
+    expect(slow?.sent).toEqual([]); // no subscription sent on the abandoned socket
+    expect(statusNames().at(-1)).toBe("reconnecting");
+  });
+
+  it("opening before the deadline cancels the timeout", () => {
+    const { socket, statusNames, last } = setup(60_000, 10_000);
+    socket.start();
+    vi.advanceTimersByTime(9_000);
+    last().serverOpen();
+    last().serverMessage("x");
+    vi.advanceTimersByTime(5_000); // past the original deadline
+    expect(statusNames().at(-1)).toBe("open");
+  });
+
+  it("stop while connecting clears the deadline (no reconnect afterwards)", () => {
+    const { socket, sockets, statusNames } = setup();
+    socket.start();
+    socket.stop();
+    vi.advanceTimersByTime(60_000);
+    expect(sockets).toHaveLength(1);
+    expect(statusNames().at(-1)).toBe("closed");
   });
 });
 
