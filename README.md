@@ -38,6 +38,10 @@ of ~33–53: more frames means more flushes and more row renders. That's the cos
 **20,000** row renders/s vs **676** (30× less). FPS alone hides that cost; see
 [post-mortem](#post-mortem).
 
+**Order book** (live Coinbase, Brave, M2): about +30 ms/s of main thread at 1×, FPS unchanged. Switching
+to BTC (~890 KB snapshot, ~34,000 levels) parses + builds in 14–24 ms at 1× (no dropped frame) and
+41–58 ms at 6× (one 66–83 ms frame per click), so parsing stays on the main thread for now.
+
 Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements.md).
 
 ## Features
@@ -251,5 +255,6 @@ backoff test runs in milliseconds.
 - **Coinbase latency** is measured from `onmessage`; network and browser-internal queueing aren't visible.
   The before/after comparison therefore uses the simulator.
 - **20 rows** don't need virtualization; thousands would (render only visible rows).
-- At much higher rates, **parsing could move to a Web Worker** so the main thread only renders.
+- At much higher rates, **parsing could move to a Web Worker** so the main thread only renders. The order
+  book snapshot is the first candidate: at 6× CPU a BTC switch costs one 66–83 ms frame.
 - Coinbase's `heartbeat` channel could replace the generic 10 s watchdog with a tighter liveness signal.

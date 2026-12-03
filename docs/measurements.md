@@ -236,3 +236,52 @@ Coinbase traffic is **bursty**: in one 5-second window, per-second message count
 from 24 to 256 (avg ~95). Average rate tells you little; you have to design for the bursts.
 For Coinbase, "data available" is when `onmessage` runs, so network and browser-internal
 queueing aren't visible; that's why the comparison uses the simulator.
+
+## Order book
+
+Production build, Brave (Chromium 158) on the MacBook Air M2, **live Coinbase data**, BTC-USD
+selected. Book off (`/?book=0`) and book on (`/`) measured alternately, 2 rounds each, at 1× and
+6× CPU ([`scripts/measure-book.js`](../scripts/measure-book.js)): 4 s warm-up, 10 one-second
+snapshots, then (book on only) 6 product switches BTC ↔ ETH. For each switch: the worst
+`requestAnimationFrame` gap within 1.5 s of the click, and the snapshot's parse + build time.
+
+Live traffic is bursty and differs per run (40–215 msg/s), and "msg/s" with the book on
+includes `level2_batch` messages, so main-thread numbers are only roughly comparable.
+
+### Steady state
+
+| | msg/s | FPS (avg) | Worst frame | Main thread (JS) |
+|---|---:|---:|---:|---:|
+| 1×, book off | 40–94 | 60 ¹ | 17.7–23 ms | 9–12 ms/s |
+| 1×, book on | 81–96 | 60 | 17.6–17.7 ms | 38–44 ms/s |
+| 6×, book off | 75–113 | 60 | 17.7 ms | 22–24 ms/s |
+| 6×, book on | 60–215 | 58.6–60 | 17.7–83.5 ms ² | 96–183 ms/s |
+
+¹ One book-off run averaged 39.5 FPS with a 0 FPS second (min) while its worst frame was 17.7 ms,
+the signature of the tab being briefly hidden during the run, not of jank. Excluded.
+² The 83.5 ms frame and 183 ms/s come from the run with a 215 msg/s burst.
+
+The book costs ~30 ms/s of main thread at 1× and roughly 4–8× that at 6× (where its share
+is also driven by the burstier traffic); frame rate is unaffected at 1× and stays ≥ 58 FPS at 6×.
+
+### Product switch (snapshot ≈ 450 KB ETH / ≈ 890 KB BTC, ~34,000 levels)
+
+| | Parse + build | Worst frame after click |
+|---|---:|---:|
+| 1×, ETH | 11–18 ms | 17.6–17.7 ms |
+| 1×, BTC | 14–24 ms | 17.6–17.7 ms |
+| 6×, ETH | 23–53 ms | 32–51 ms |
+| 6×, BTC | 41–58 ms | 17.7–83 ms (4 of 6 > 50 ms) |
+
+An earlier run in the built-in browser (Chromium 156, 1×) gave 10–17.5 ms parse + build and
+17.5–50 ms worst frames; that pane was later throttled, so it's not in the table.
+
+### Decision: no Web Worker (for now)
+
+The plan was to move snapshot parsing to a Web Worker if switches pushed the worst frame
+clearly past 50 ms. At 1× they don't drop a single frame. At 6× a BTC switch causes one
+66–83 ms frame (4–5 dropped frames) once per click. That is still inside the 100 ms budget
+for responding to user input, and it happens only on an explicit user action, not during
+streaming. A worker would also have to send ~34,000 levels back, so the saving is less than the
+parse time unless the levels are transferred as typed arrays. Not worth the complexity yet;
+revisit if a lower-end device shows switches past 100 ms.
