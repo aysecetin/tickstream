@@ -10,6 +10,8 @@ export interface TickSourceHandlers {
   /** `info` is only present for "reconnecting": attempt number and wait time. */
   onStatus(status: ConnectionStatus, info?: ReconnectInfo): void;
   onError?(message: string): void;
+  /** A message that failed validation and was dropped (counted in the performance panel). */
+  onInvalid?(reason: string): void;
 }
 
 /**

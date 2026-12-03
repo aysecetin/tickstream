@@ -131,7 +131,15 @@ export class ReconnectingSocket {
     this.healthy = false;
     this.opts.onStatus("connecting");
 
-    const ws = this.createSocket(this.opts.url);
+    let ws: WebSocketLike;
+    try {
+      ws = this.createSocket(this.opts.url);
+    } catch {
+      // The constructor itself can throw (SecurityError from a CSP, blocked URL…).
+      // Without this, no close event ever comes and the UI would say "Connecting…" forever.
+      if (!this.stopped) this.scheduleReconnect();
+      return;
+    }
     this.ws = ws;
 
     // Handshake deadline: if it never opens, treat it like a drop.

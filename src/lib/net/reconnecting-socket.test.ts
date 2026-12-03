@@ -247,3 +247,27 @@ describe("ReconnectingSocket: stop", () => {
     expect(statusNames()).toEqual(["connecting", "closed", "connecting"]);
   });
 });
+
+describe("ReconnectingSocket: constructor throws", () => {
+  it("schedules a retry instead of hanging in connecting", () => {
+    let fail = true;
+    const statuses: SocketStatus[] = [];
+    const socket = new ReconnectingSocket({
+      url: "wss://test",
+      onOpen: () => {},
+      onMessage: () => {},
+      onStatus: (status) => statuses.push(status),
+      backoff: { random: MAX_JITTER },
+      createSocket: () => {
+        if (fail) throw new Error("SecurityError");
+        return new FakeWebSocket();
+      },
+    });
+    socket.start();
+    expect(statuses).toEqual(["connecting", "reconnecting"]);
+    fail = false;
+    vi.advanceTimersByTime(500);
+    expect(statuses.at(-1)).toBe("connecting");
+    socket.stop();
+  });
+});

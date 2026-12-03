@@ -22,6 +22,12 @@ export interface PerfSnapshot {
    * Excludes the browser's own style/layout/paint work.
    */
   busyMsPerSec: number;
+  /** Ticks overwritten in the buffer by a newer one in the same frame (never drawn, by design). */
+  coalescedPerSec: number;
+  /** Messages that failed validation and were dropped. */
+  invalidPerSec: number;
+  /** Ticks older than the row on screen, dropped (e.g. stragglers around a reconnect). */
+  outOfOrderPerSec: number;
   /** Row renders ÷ messages. Naive ≈ row count; ideal ≤ 1. */
   rendersPerMessage: number | null;
   latencyAvgMs: number | null;
@@ -49,6 +55,9 @@ export class PerfMonitor {
   private bookRenders = 0;
   private worstFrame = 0;
   private busyMs = 0;
+  private coalesced = 0;
+  private invalid = 0;
+  private outOfOrder = 0;
   private latencies: number[] = [];
 
   constructor(now: () => number = () => performance.now()) {
@@ -72,6 +81,18 @@ export class PerfMonitor {
 
   recordBookRender(): void {
     this.bookRenders++;
+  }
+
+  recordCoalesced(n: number): void {
+    this.coalesced += n;
+  }
+
+  recordInvalid(): void {
+    this.invalid++;
+  }
+
+  recordOutOfOrder(n: number): void {
+    this.outOfOrder += n;
   }
 
   recordBusy(ms: number): void {
@@ -99,6 +120,9 @@ export class PerfMonitor {
       bookRendersPerSec: perSec(this.bookRenders),
       worstFrameMs: this.worstFrame > 0 ? this.worstFrame : null,
       busyMsPerSec: perSec(this.busyMs),
+      coalescedPerSec: perSec(this.coalesced),
+      invalidPerSec: perSec(this.invalid),
+      outOfOrderPerSec: perSec(this.outOfOrder),
       rendersPerMessage: this.messages > 0 ? this.rowRenders / this.messages : null,
       latencyAvgMs: sorted.length > 0 ? sum / sorted.length : null,
       latencyP95Ms: percentile(sorted, 95),
@@ -113,6 +137,9 @@ export class PerfMonitor {
     this.bookRenders = 0;
     this.worstFrame = 0;
     this.busyMs = 0;
+    this.coalesced = 0;
+    this.invalid = 0;
+    this.outOfOrder = 0;
     this.latencies = [];
     return snap;
   }

@@ -98,3 +98,19 @@ describe("percentile", () => {
     expect(percentile([], 95)).toBeNull();
   });
 });
+
+describe("PerfMonitor: coalesced / dropped", () => {
+  it("reports per-second rates and resets each window", () => {
+    let t = 0;
+    const m = new PerfMonitor(() => t);
+    m.recordCoalesced(3);
+    m.recordCoalesced(2);
+    m.recordInvalid();
+    m.recordOutOfOrder(4);
+    t = 500;
+    const s = m.snapshot();
+    expect([s.coalescedPerSec, s.invalidPerSec, s.outOfOrderPerSec]).toEqual([10, 2, 8]);
+    t = 1500;
+    expect(m.snapshot().coalescedPerSec).toBe(0);
+  });
+});

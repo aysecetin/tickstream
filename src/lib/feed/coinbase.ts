@@ -44,9 +44,11 @@ export class CoinbaseFeed implements TickSource {
           case "error":
             handlers.onError?.(msg.message);
             break;
+          case "invalid":
+            handlers.onInvalid?.(msg.reason);
+            break;
           case "subscriptions":
           case "ignored":
-          case "invalid":
             break;
           default: {
             // If a new kind is added to FeedMessage and not handled here,

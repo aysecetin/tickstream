@@ -5,6 +5,7 @@ import { useTickerStore } from "@/store/ticker-store";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { ConnectionHelp } from "./ConnectionHelp";
 import { DetailPanel } from "./DetailPanel";
+import { StaleNotice } from "./StaleNotice";
 import { OrderBookPanel } from "./OrderBookPanel";
 import { PerfPanel } from "./PerfPanel";
 import { SourceControls } from "./SourceControls";
@@ -31,6 +32,7 @@ export function Dashboard() {
           Simulated data: prices are generated in your browser, not real market prices.
         </p>
       )}
+      <StaleNotice />
       <div className={styles.workspace}>
         <Watchlist />
         <div className={styles.side}>

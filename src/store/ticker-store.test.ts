@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Tick } from "@/lib/feed/types";
-import { applyTick, useTickerStore } from "./ticker-store";
+import { applyTick, selectStaleSince, useTickerStore } from "./ticker-store";
 
 function tick(price: number, volume24h = 1000, productId = "BTC-USD"): Tick {
   return {
@@ -136,5 +136,43 @@ describe("selectProduct", () => {
     useTickerStore.getState().selectProduct("SOL-USD");
     unsubscribe();
     expect(notifications).toBe(0);
+  });
+});
+
+describe("out-of-order ticks and staleness", () => {
+  const at = (price: number, exchangeTime: number): Tick => ({ ...tick(price), exchangeTime });
+
+  it("drops a tick older than the row on screen and reports it", () => {
+    useTickerStore.setState({ rows: {} });
+    const { applyTicks } = useTickerStore.getState();
+    expect(applyTicks([at(100, 2000)])).toBe(0);
+    expect(applyTicks([at(90, 1000)])).toBe(1);
+    expect(useTickerStore.getState().rows["BTC-USD"]?.price).toBe(100);
+    expect(applyTicks([at(101, 2000)])).toBe(0); // same time is fine
+    expect(useTickerStore.getState().rows["BTC-USD"]?.price).toBe(101);
+  });
+
+  it("a batch of only stale ticks notifies no one", () => {
+    useTickerStore.setState({ rows: {} });
+    useTickerStore.getState().applyTicks([at(100, 2000)]);
+    let notifications = 0;
+    const unsubscribe = useTickerStore.subscribe(() => notifications++);
+    useTickerStore.getState().applyTicks([at(90, 1000)]);
+    unsubscribe();
+    expect(notifications).toBe(0);
+  });
+
+  it("stale only after live data was shown and the source is reconnecting", () => {
+    const { setSource, setStatus, applyTicks } = useTickerStore.getState();
+    setSource(useTickerStore.getState().source === "coinbase" ? "simulator" : "coinbase");
+    setStatus("connecting");
+    expect(selectStaleSince(useTickerStore.getState())).toBeNull(); // no data yet
+    setStatus("open");
+    applyTicks([at(100, Date.now())]);
+    expect(selectStaleSince(useTickerStore.getState())).toBeNull(); // live
+    setStatus("reconnecting", { attempt: 1, retryInMs: 500, retryAt: 0 });
+    expect(selectStaleSince(useTickerStore.getState())).toEqual(useTickerStore.getState().lastLiveAt);
+    setStatus("open");
+    expect(selectStaleSince(useTickerStore.getState())).toBeNull();
   });
 });

@@ -60,6 +60,11 @@ export function PerfPanel() {
       value: fmt(snap?.rendersPerMessage ?? null, 2),
       hint: "Ideal ≤ 1",
     },
+    {
+      label: "Coalesced / s",
+      value: fmt(snap?.coalescedPerSec ?? null),
+      hint: `Never drawn · dropped: ${fmt(snap?.invalidPerSec ?? null)} invalid, ${fmt(snap?.outOfOrderPerSec ?? null)} out of order`,
+    },
   ];
 
   return (

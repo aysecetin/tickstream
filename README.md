@@ -50,6 +50,10 @@ Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements
 - **Detail panel** for the selected pair: price, 24h change and a hand-rolled SVG line of the last ~25 h
   (5-minute closes fetched from Coinbase REST, which allows browser CORS), with the last point moved by the
   live ticker. Product switches abort the previous request; loading, error (retry), empty and simulator states.
+- **Stale data is labeled:** when the connection drops with prices on screen, values dim and a notice shows
+  how old they are; ticks older than the row on screen are dropped so a reconnect can't mix old and new
+  streams; the price history refetches after a reconnect to fill the gap. The performance panel separates
+  received, coalesced (never drawn), invalid and out-of-order messages.
 - **Simulator** with a 10–1000 msg/s rate slider; switch between Coinbase and simulator at runtime.
 - **Auto-reconnect** with exponential backoff + jitter, a silent-connection watchdog and resubscription;
   the status badge shows a live countdown, and a **Drop connection** button demos recovery.

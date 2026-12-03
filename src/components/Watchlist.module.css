@@ -163,3 +163,9 @@
   outline-offset: 3px;
   border-radius: 2px;
 }
+
+/* Connection lost: last known prices stay visible but dimmed, so they don't read as live. */
+.table[data-stale] tbody td:not(:first-child) {
+  opacity: 0.45;
+  transition: opacity 0.2s;
+}

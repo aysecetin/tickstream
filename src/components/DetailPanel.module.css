@@ -127,3 +127,11 @@
   font-size: 11px;
   color: var(--muted);
 }
+
+.quote[data-stale] {
+  opacity: 0.45;
+}
+
+.paused {
+  color: #f0b90b;
+}

@@ -27,7 +27,12 @@ export function useTickSource(): void {
 
     // Messages go into the buffer; the store is updated at most once per frame (rAF).
     // The render now happens inside the rAF callback, so the main-thread cost is measured there.
-    const buffer = new TickBuffer((ticks) => runInFrame(() => applyTicks(ticks)));
+    const buffer = new TickBuffer((ticks) =>
+      runInFrame(() => {
+        perf.recordCoalesced(buffer.takeCoalescedCount());
+        perf.recordOutOfOrder(applyTicks(ticks));
+      }),
+    );
 
     const handlers: TickSourceHandlers = {
       onTick: (tick) => {
@@ -37,6 +42,7 @@ export function useTickSource(): void {
       },
       onStatus: setStatus,
       onError: setError,
+      onInvalid: () => perf.recordInvalid(),
     };
 
     let feed: TickSource;

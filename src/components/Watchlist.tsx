@@ -5,7 +5,7 @@ import { PRODUCT_IDS } from "@/lib/feed/products";
 import { formatCompactUsd, formatPct, formatPrice } from "@/lib/format";
 import { isNavKey, nextItem } from "@/lib/list-nav";
 import { markDisplayed, perf } from "@/lib/perf/runtime";
-import { type TickRow, useTickerStore } from "@/store/ticker-store";
+import { selectStaleSince, type TickRow, useTickerStore } from "@/store/ticker-store";
 import styles from "./Watchlist.module.css";
 
 /**
@@ -105,12 +105,13 @@ function onNavKey(event: KeyboardEvent<HTMLButtonElement>): void {
 }
 
 /**
- * The table itself subscribes to nothing: it renders once and never again.
- * Updates reach the rows directly.
+ * The table subscribes to one boolean (stale or not): it re-renders only when the connection
+ * is lost or comes back, and the memoized rows don't re-render with it. Prices reach the rows directly.
  */
 export function Watchlist() {
+  const stale = useTickerStore((s) => selectStaleSince(s) !== null);
   return (
-    <table className={styles.table}>
+    <table className={styles.table} data-stale={stale || undefined}>
       <thead>
         <tr>
           <th>Pair</th>
