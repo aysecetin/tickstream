@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { SIM_DEFAULT_RATE } from "@/lib/feed/simulator";
-import type { ConnectionStatus } from "@/lib/feed/source";
+import type { ConnectionStatus, ReconnectInfo } from "@/lib/feed/source";
 import type { Tick } from "@/lib/feed/types";
 
 export type SourceKind = "coinbase" | "simulator";
@@ -38,22 +38,32 @@ export function applyTick(prev: TickRow | undefined, tick: Tick): TickRow {
 interface TickerState {
   rows: Record<string, TickRow>;
   status: ConnectionStatus;
+  /** Only while status === "reconnecting": attempt number and next try time. */
+  reconnect: ReconnectInfo | null;
   lastError: string | null;
   source: SourceKind;
+  /**
+   * Incremented by the "Drop connection" button. useTickSource subscribes to it and
+   * calls simulateDrop() on the running source (same pattern as simRate).
+   */
+  dropRequests: number;
   /** Simulator messages per second. */
   simRate: number;
   /** Applies one frame's worth of ticks with a SINGLE store update. */
   applyTicks(ticks: readonly Tick[]): void;
-  setStatus(status: ConnectionStatus): void;
+  setStatus(status: ConnectionStatus, info?: ReconnectInfo): void;
   setError(message: string): void;
   setSource(source: SourceKind): void;
   setSimRate(rate: number): void;
+  requestDrop(): void;
 }
 
 export const useTickerStore = create<TickerState>()((set) => ({
   rows: {},
   status: "idle",
+  reconnect: null,
   lastError: null,
+  dropRequests: 0,
   source: "coinbase",
   simRate: SIM_DEFAULT_RATE,
 
@@ -70,7 +80,13 @@ export const useTickerStore = create<TickerState>()((set) => ({
       return { rows };
     }),
 
-  setStatus: (status) => set({ status }),
+  // Clear the last error once the connection is open again: it's no longer current.
+  setStatus: (status, info) =>
+    set((state) => ({
+      status,
+      reconnect: status === "reconnecting" ? (info ?? null) : null,
+      lastError: status === "open" ? null : state.lastError,
+    })),
   setError: (message) => set({ lastError: message }),
 
   // Rows are cleared when the source changes: simulator prices would mix with real ones.
@@ -78,7 +94,8 @@ export const useTickerStore = create<TickerState>()((set) => ({
     set((state) =>
       state.source === source
         ? state
-        : { source, rows: {}, status: "idle", lastError: null },
+        : { source, rows: {}, status: "idle", reconnect: null, lastError: null },
     ),
   setSimRate: (simRate) => set({ simRate }),
+  requestDrop: () => set((state) => ({ dropRequests: state.dropRequests + 1 })),
 }));

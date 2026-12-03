@@ -1,11 +1,14 @@
+import type { ReconnectInfo, SocketStatus } from "@/lib/net/reconnecting-socket";
 import type { Tick } from "./types";
 
-export type ConnectionStatus = "idle" | "connecting" | "open" | "closed";
+export type ConnectionStatus = "idle" | SocketStatus;
+export type { ReconnectInfo };
 
 /** Callbacks a data source uses to talk to the outside world. */
 export interface TickSourceHandlers {
   onTick(tick: Tick): void;
-  onStatus(status: ConnectionStatus): void;
+  /** `info` is only present for "reconnecting": attempt number and wait time. */
+  onStatus(status: ConnectionStatus, info?: ReconnectInfo): void;
   onError?(message: string): void;
 }
 
@@ -16,4 +19,8 @@ export interface TickSourceHandlers {
 export interface TickSource {
   start(): void;
   stop(): void;
+  /** "Drop connection" test button; only sources with a network connection implement it. */
+  simulateDrop?(): void;
+  /** Skip the wait and retry now (e.g. on the browser's `online` event). */
+  retryNow?(): void;
 }

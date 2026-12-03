@@ -18,6 +18,7 @@ import { useTickerStore } from "@/store/ticker-store";
 export function useTickSource(): void {
   const source = useTickerStore((s) => s.source);
   const simRef = useRef<SimulatorFeed | null>(null);
+  const feedRef = useRef<TickSource | null>(null);
 
   useEffect(() => {
     // Store actions are taken once via getState(): no need to subscribe
@@ -47,21 +48,31 @@ export function useTickSource(): void {
       feed = new CoinbaseFeed(PRODUCT_IDS, handlers);
     }
 
+    feedRef.current = feed;
     feed.start();
     return () => {
       feed.stop();
       buffer.dispose(); // undrawn data from the old source must not leak into the new one
       simRef.current = null;
+      feedRef.current = null;
     };
   }, [source]);
 
-  // Forward slider changes straight to the running simulator.
+  // Forward control changes straight to the running source.
   // Uses subscribe instead of a React render: no restart, no extra render.
   useEffect(
     () =>
       useTickerStore.subscribe((state, prev) => {
         if (state.simRate !== prev.simRate) simRef.current?.setRate(state.simRate);
+        if (state.dropRequests !== prev.dropRequests) feedRef.current?.simulateDrop?.();
       }),
     [],
   );
+
+  // When the internet comes back, skip the backoff wait and reconnect immediately.
+  useEffect(() => {
+    const onOnline = () => feedRef.current?.retryNow?.();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
 }

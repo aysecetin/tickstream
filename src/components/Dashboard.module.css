@@ -115,3 +115,45 @@
 .badge[data-source="simulator"][data-status="open"] .dot {
   background: #4c8dff;
 }
+
+.badge[data-status="reconnecting"] .dot {
+  background: #f0b90b;
+  animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge[data-status="reconnecting"] .dot {
+    animation: none;
+  }
+}
+
+.dropButton {
+  padding: 6px 12px;
+  border: 1px solid #4a2328;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--down);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.dropButton:hover:not(:disabled) {
+  background: rgb(234 57 67 / 0.1);
+}
+
+.dropButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dropButton:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: 1px;
+}

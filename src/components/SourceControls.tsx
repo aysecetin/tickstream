@@ -15,6 +15,8 @@ export function SourceControls() {
   // Actions never change, so selecting them doesn't cause extra renders.
   const setSource = useTickerStore((s) => s.setSource);
   const setSimRate = useTickerStore((s) => s.setSimRate);
+  const requestDrop = useTickerStore((s) => s.requestDrop);
+  const canDrop = useTickerStore((s) => s.source === "coinbase" && s.status === "open");
   const simActive = source === "simulator";
 
   return (
@@ -47,6 +49,17 @@ export function SourceControls() {
         />
         <output className={styles.rateValue}>{simRate} msg/s</output>
       </label>
+
+      {/* Test button: simulates an abrupt network loss to demo reconnection. */}
+      <button
+        type="button"
+        className={styles.dropButton}
+        onClick={requestDrop}
+        disabled={!canDrop}
+        title="Simulate a network drop to watch the automatic reconnect"
+      >
+        Drop connection
+      </button>
     </div>
   );
 }
