@@ -91,6 +91,104 @@ variance is large, so **ranges across runs** are shown rather than a single aver
 - **The optimized build doesn't reach 60 FPS at 6× even though JS uses only ~6–9% of the main
   thread.** The remaining cost is the browser's own style/layout/paint. Prime suspect: the flash
   effect animates `background-color`, which forces a repaint every frame while it runs.
+  (Confirmed and fixed: see "Paint experiment: opacity flash" below.)
+
+## Paint experiment: opacity flash
+
+**Hypothesis.** At 6× the optimized build uses only ~6–9% of the main thread for JS but stays well
+below 60 FPS, so the rest is the browser's own work. Suspect: the flash animates `background-color`
+on the `<tr>`, a paint property, so every frame of a running flash repaints the row.
+
+**First attempt** (per-cell overlay, superseded by the follow-up below). The color no longer animates. Each cell gets a `::after`
+overlay (`position: absolute; inset: 0`) with a fixed up/down color, and only its `opacity` animates
+(1 → 0, 600 ms). `opacity` is a compositor property: the overlay is painted once and the GPU fades it.
+The a↔b keyframe-parity restart trick and `prefers-reduced-motion` are kept. Visually identical. No
+`will-change` (it would keep 80 layers alive permanently).
+
+**Method.** Same session, same Brave tab setup, 6× CPU, alternating builds: `main` (de8b7b1,
+`background-color` flash) on :3004, opacity build on :3003. Order: 3004, 3003, 3004, 3003.
+One 3004 run was discarded: during its 500 msg/s window the tab was hidden (FPS 0, 0 renders,
+only 126 msg/s delivered).
+
+| Rate | Flash | FPS | Latency avg | p95 | Main thread (JS) | Delivered msg/s |
+|---|---|---:|---:|---:|---:|---:|
+| 100 | background-color | 30.8–41.2 | 59–93 ms | 85–161 ms | 45–51 ms/s | 99–101 |
+| 100 | **opacity** | **57.2–59.8** | **17–26 ms** | **24–44 ms** | 73–93 ms/s | 100 |
+| 500 | background-color | 13.3–36.7 | 72–192 ms | 102–246 ms | 31–53 ms/s | 497 |
+| 500 | **opacity** | **31.8–44.9** | **61–86 ms** | **85–109 ms** | 57–62 ms/s | 491 |
+| 1000 | **background-color** | **20.6–35.6** | **84–130 ms** | **138–171 ms** | 46–75 ms/s | 975–1029 |
+| 1000 | opacity | 11.3–12.1 | 237–244 ms | 271–311 ms | 36–44 ms/s | 999–1022 |
+
+(Two runs per build. Delivered > 1000 is 1-second window jitter.)
+
+**Result (first attempt): the hypothesis holds only partly. The opacity flash wins at low/medium rates and loses
+badly at 1000 msg/s, in both runs.**
+
+- **100 msg/s:** clear win. Opacity runs at ~60 FPS even at 6×; latency drops 3–4×. Its *worst*
+  run beats the background-color *best* run on FPS and latency. (Earlier, 100 msg/s looked
+  inconclusive at 6×. That was probably the paint cost, not load noise.)
+- **500 msg/s:** better in both runs (FPS 32–45 vs 13–37, latency lower), but the FPS ranges
+  overlap, so it's a likely win, not a proven one.
+- **1000 msg/s:** clear **regression**. Opacity drops to ~11–12 FPS and ~240 ms latency; the
+  background-color build stays at 21–36 FPS. Both runs agree, and JS is *lower* (36–44 ms/s), so
+  the extra cost is inside the browser, not in our code.
+- JS ms/s is higher for opacity at 100 msg/s because it runs ~2× as many frames: more rAF flushes,
+  each with fixed overhead. Renders per second are the same.
+
+**Likely cause of the 1000 msg/s regression (hypothesis, not yet verified with a trace).** At
+1000 msg/s every coin updates about every frame, so the a↔b class flips and the animation
+*restarts* on almost every frame, on 80 overlays (20 rows × 4 cells). An opacity animation is cheap
+while it *runs*, but each start needs the browser to create a composited layer for the overlay,
+rasterize it and hand the animation to the compositor; each end tears it down. When flashes rarely
+overlap, that one-time cost is far smaller than repainting on every frame. When nearly every
+overlay restarts every frame, the browser pays layer setup over and over, and that ends up costing
+more than simply repainting a few rows. Ways to check / fix: a Performance trace comparing
+Paint vs. Layerize/Commit time; one overlay per row instead of per cell (20 layers instead of 80);
+a permanent `will-change: opacity` (no layer churn, at the cost of always-on layers); or skipping
+restarts for rows that are already flashing.
+
+### Follow-up: one overlay per row (shipped)
+
+To test the layer-churn hypothesis, the overlay moved from each cell to the row itself: a single
+`::after` on the `<tr>` (`position: relative` on the row makes it the containing block; the
+absolutely positioned pseudo-element is out of flow, so it doesn't add a table cell). Same color,
+same opacity keyframes, same a↔b restart. The only change: **20 animated layers instead of 80.**
+
+Second session, 6×, three builds alternating twice: background-color (:3004), opacity per cell
+(:3003), opacity per row (:3005). Order: 3004, 3003, 3005, 3004, 3003, 3005.
+
+| Rate | Flash | FPS | Latency avg | p95 | Main thread (JS) | Delivered msg/s |
+|---|---|---:|---:|---:|---:|---:|
+| 100 | background-color | 44.1–48.2 | 46–53 ms | 87–94 ms | 61–65 ms/s | 99–101 |
+| 100 | opacity, per cell | 47.5–60.0 | 17–55 ms | 27–88 ms | 83–85 ms/s | 100 |
+| 100 | **opacity, per row** | **60.0** | **14 ms** | **19 ms** | 74–75 ms/s | 100 |
+| 500 | background-color | 30.9–49.8 | 43–93 ms | 79–139 ms | 58–80 ms/s | 495–510 |
+| 500 | opacity, per cell | 26.1–36.9 | 75–108 ms | 101–138 ms | 55–57 ms/s | 494–497 |
+| 500 | **opacity, per row** | **59.6–59.8** | **18–20 ms** | **28–31 ms** | 96–99 ms/s | 499–500 |
+| 1000 | background-color | 40.9–49.4 | 45–71 ms | 80–115 ms | 84–91 ms/s | 968–1019 |
+| 1000 | opacity, per cell | 10.4–18.7 | 140–266 ms | 192–328 ms | 43–46 ms/s | 957–971 |
+| 1000 | **opacity, per row** | **59.6–60.0** | **19–27 ms** | **27–42 ms** | 99–101 ms/s | 997–1000 |
+
+- **Per row holds 60 FPS at every rate, at 6×, in both runs** (fpsMin ≥ 58). Its latency
+  (14–27 ms avg) is close to the 1× numbers. Its *worst* run beats the other two builds' *best*
+  runs on FPS and latency at every rate.
+- **Per cell reproduced its regression** in this session (1000 msg/s: 10–19 FPS vs 41–49 for
+  background-color), so the first session's result wasn't noise: four runs, same pattern.
+- Same visuals, same animation, same restart frequency; only the layer count changed (80 → 20),
+  and the result went from worst to best. That strongly supports the hypothesis that the cost
+  scales with **how many layers restart per frame**, not with "opacity vs. background-color"
+  alone. (Still inferred from FPS, not confirmed with a Performance trace.)
+- **The original suspicion is confirmed:** with the paint cost gone, the optimized build no longer
+  falls short of 60 FPS at 6×. Paint, not JS, was the remaining bottleneck.
+- JS ms/s rises to ~100 for the per-row build because it now draws every frame: more frames →
+  more rAF flushes and more row renders (528–643/s at 1000 msg/s vs 147–210 for per cell).
+  That's ~10% of the main thread, the cost of *keeping up*, not a regression.
+
+**Takeaway.** "Animate only opacity/transform" is a rule about the *running* animation. It doesn't
+account for how often animations start or how many layers they create. Under a high-frequency feed
+every update restarts an animation, so the per-start cost × layer count dominates. The first
+opacity attempt was slower than the paint-based original at 1000 msg/s; the same idea with 4× fewer
+layers was the fastest. That's why we measure instead of assuming.
 
 ## Paint experiment: opacity flash
 
