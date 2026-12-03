@@ -1,0 +1,87 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums; /* fixed-width digits: columns don't jitter as prices change */
+}
+
+.table th,
+.table td {
+  padding: 8px 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th:first-child,
+.table td:first-child {
+  text-align: left;
+}
+
+.table th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid #1f242b;
+}
+
+.table tbody tr {
+  border-bottom: 1px solid #15191e;
+}
+
+.symbol {
+  font-weight: 600;
+}
+
+.quote {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.empty {
+  color: var(--muted);
+}
+
+/*
+ * Flash: two keyframes with identical content but different names.
+ * The class toggles a↔b by flashSeq parity; a change in animation-name
+ * makes the browser restart the animation. No DOM element is recreated.
+ */
+@keyframes flash-up-a {
+  from { background-color: rgb(22 199 132 / 0.28); }
+  to { background-color: transparent; }
+}
+@keyframes flash-up-b {
+  from { background-color: rgb(22 199 132 / 0.28); }
+  to { background-color: transparent; }
+}
+@keyframes flash-down-a {
+  from { background-color: rgb(234 57 67 / 0.28); }
+  to { background-color: transparent; }
+}
+@keyframes flash-down-b {
+  from { background-color: rgb(234 57 67 / 0.28); }
+  to { background-color: transparent; }
+}
+
+.flashUpA { animation: flash-up-a 600ms ease-out; }
+.flashUpB { animation: flash-up-b 600ms ease-out; }
+.flashDownA { animation: flash-down-a 600ms ease-out; }
+.flashDownB { animation: flash-down-b 600ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .flashUpA,
+  .flashUpB,
+  .flashDownA,
+  .flashDownB {
+    animation: none;
+  }
+}

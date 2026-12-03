@@ -1,0 +1,54 @@
+.main {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 32px 20px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+
+.error {
+  color: var(--down);
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid #262c34;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.badge[data-status="open"] .dot {
+  background: var(--up);
+}
+
+.badge[data-status="connecting"] .dot {
+  background: #f0b90b;
+}
+
+.badge[data-status="closed"] .dot {
+  background: var(--down);
+}
