@@ -64,6 +64,22 @@ describe("PerfMonitor", () => {
   });
 });
 
+describe("PerfMonitor: worst frame", () => {
+  it("keeps the longest frame gap of the window, then resets", () => {
+    const { monitor, advance } = monitorWithClock();
+    monitor.recordFrame(16.7);
+    monitor.recordFrame(48);
+    monitor.recordFrame(17);
+    monitor.recordFrame(); // gap unknown (first frame): counted, not compared
+    advance(1000);
+    const snap = monitor.snapshot();
+    expect(snap.worstFrameMs).toBe(48);
+    expect(snap.fps).toBe(4);
+    advance(1000);
+    expect(monitor.snapshot().worstFrameMs).toBeNull();
+  });
+});
+
 describe("PerfMonitor: main thread busy", () => {
   it("sums busy time and converts it to ms per second", () => {
     const { monitor, advance } = monitorWithClock();

@@ -84,6 +84,24 @@ describe("BookFeed: lifecycle", () => {
   });
 });
 
+describe("BookFeed: cost reporting", () => {
+  it("reports the processing time of every message", () => {
+    const costs: number[] = [];
+    const sockets: FakeWebSocket[] = [];
+    const feed = new BookFeed(
+      "BTC-USD",
+      { onChange: () => {}, onMessageCost: (ms) => costs.push(ms) },
+      { createSocket: () => { const ws = new FakeWebSocket(); sockets.push(ws); return ws; } },
+    );
+    feed.start();
+    sockets[0]?.serverOpen();
+    sockets[0]?.serverJson(snapshot("BTC-USD"));
+    sockets[0]?.serverJson({ type: "heartbeat", product_id: "BTC-USD" });
+    expect(costs).toHaveLength(2);
+    expect(costs.every((ms) => ms >= 0)).toBe(true);
+  });
+});
+
 describe("BookFeed: product switch", () => {
   it("unsubscribes the old product, subscribes the new one, waits for its snapshot", () => {
     const { feed, ws, ready } = setup();

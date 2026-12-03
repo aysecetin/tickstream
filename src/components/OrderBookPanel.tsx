@@ -9,6 +9,7 @@ import styles from "./OrderBookPanel.module.css";
 
 const STATUS_TEXT: Record<OrderBookState["status"], string> = {
   off: "Live data only",
+  disabled: "Disabled",
   connecting: "Connecting…",
   syncing: "Syncing…",
   ready: "Live",
@@ -77,7 +78,11 @@ export function OrderBookPanel() {
         </span>
       </header>
 
-      {book.status === "off" ? (
+      {book.status === "disabled" ? (
+        <div className={styles.message}>
+          <p>Order book disabled with <code>?book=0</code> (used for with/without measurements).</p>
+        </div>
+      ) : book.status === "off" ? (
         <div className={styles.message}>
           <p>The order book shows real Coinbase data only, so it&apos;s hidden while prices are simulated.</p>
           <button type="button" className={styles.messageButton} onClick={() => setSource("coinbase")}>

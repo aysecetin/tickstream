@@ -75,8 +75,10 @@ export function runInFrame(work: () => void): void {
 export function startFrameCounter(): () => void {
   let id = 0;
   frameLoopRunning = true;
-  const loop = () => {
-    perf.recordFrame();
+  let lastFrameAt: number | null = null;
+  const loop = (frameTime: number) => {
+    perf.recordFrame(lastFrameAt === null ? undefined : frameTime - lastFrameAt);
+    lastFrameAt = frameTime;
     // Commits made between frames become visible in this frame's paint.
     if (nextFrame.length > 0) {
       thisFrame.push(...nextFrame);

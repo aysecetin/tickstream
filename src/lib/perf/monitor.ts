@@ -10,6 +10,11 @@ export interface PerfSnapshot {
   msgPerSec: number;
   fps: number;
   rowRendersPerSec: number;
+  /**
+   * Longest gap between two consecutive frames in the window (ms). Averages hide one-off
+   * stalls (e.g. a 900 KB snapshot); this doesn't. ~16.7 ms at 60 Hz; > 50 ms is visible jank.
+   */
+  worstFrameMs: number | null;
   /** Order book panel renders per second (only when the visible ladder changed). */
   bookRendersPerSec: number;
   /**
@@ -42,6 +47,7 @@ export class PerfMonitor {
   private frames = 0;
   private rowRenders = 0;
   private bookRenders = 0;
+  private worstFrame = 0;
   private busyMs = 0;
   private latencies: number[] = [];
 
@@ -54,8 +60,10 @@ export class PerfMonitor {
     this.messages++;
   }
 
-  recordFrame(): void {
+  /** @param gapMs time since the previous frame, if known */
+  recordFrame(gapMs?: number): void {
     this.frames++;
+    if (gapMs !== undefined && gapMs > this.worstFrame) this.worstFrame = gapMs;
   }
 
   recordRowRender(): void {
@@ -89,6 +97,7 @@ export class PerfMonitor {
       fps: perSec(this.frames),
       rowRendersPerSec: perSec(this.rowRenders),
       bookRendersPerSec: perSec(this.bookRenders),
+      worstFrameMs: this.worstFrame > 0 ? this.worstFrame : null,
       busyMsPerSec: perSec(this.busyMs),
       rendersPerMessage: this.messages > 0 ? this.rowRenders / this.messages : null,
       latencyAvgMs: sorted.length > 0 ? sum / sorted.length : null,
@@ -102,6 +111,7 @@ export class PerfMonitor {
     this.frames = 0;
     this.rowRenders = 0;
     this.bookRenders = 0;
+    this.worstFrame = 0;
     this.busyMs = 0;
     this.latencies = [];
     return snap;

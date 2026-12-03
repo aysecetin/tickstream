@@ -35,7 +35,11 @@ export function PerfPanel() {
       value: `${fmt(snap?.latencyAvgMs ?? null, 1)} ms`,
       hint: `p95 ${fmt(snap?.latencyP95Ms ?? null, 1)} ms · max ${fmt(snap?.latencyMaxMs ?? null, 0)} ms`,
     },
-    { label: "FPS", value: fmt(snap?.fps ?? null), hint: "Frames per second" },
+    {
+      label: "FPS",
+      value: fmt(snap?.fps ?? null),
+      hint: `worst frame ${fmt(snap?.worstFrameMs ?? null, 0)} ms`,
+    },
     {
       label: "Main thread (JS)",
       value: `${fmt(snap ? snap.busyMsPerSec / 10 : null, 1)} %`,

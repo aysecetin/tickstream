@@ -30,6 +30,11 @@ export interface BookFeedHandlers {
   /** Called after every change (snapshot, update, status, product). Cheap; throttle in the UI. */
   onChange(): void;
   onError?(message: string): void;
+  /**
+   * Main-thread time spent parsing + applying one message (ms). The ticker path is measured by
+   * measureBusy; without this, a 900 KB snapshot would be invisible to the performance panel.
+   */
+  onMessageCost?(ms: number): void;
 }
 
 export type BookFeedOptions = Partial<
@@ -86,7 +91,11 @@ export class BookFeed {
         this._book = new OrderBook(this._productId);
         this.subscribe(this._productId);
       },
-      onMessage: (data) => this.handleMessage(data),
+      onMessage: (data) => {
+        const start = performance.now();
+        this.handleMessage(data);
+        this.handlers.onMessageCost?.(performance.now() - start);
+      },
       onStatus: (status, info) => {
         this.socketStatus = status;
         this._reconnect = info ?? null;

@@ -1,22 +1,47 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { BookFeed, type BookFeedStatus } from "@/lib/book/book-feed";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { BookFeed, type BookFeedStats, type BookFeedStatus } from "@/lib/book/book-feed";
 import { buildLadder, type Ladder, ladderSignature } from "@/lib/book/ladder";
 import type { ReconnectInfo } from "@/lib/feed/source";
-import { runInFrame } from "@/lib/perf/runtime";
+import { perf, runInFrame } from "@/lib/perf/runtime";
 import { useTickerStore } from "@/store/ticker-store";
 
 export const BOOK_LEVELS = 10;
 
 export interface OrderBookState {
-  /** "off": the simulator is the data source, so no real book is shown (or connected). */
-  status: BookFeedStatus | "off";
+  /**
+   * "off": the simulator is the data source, so no real book is shown (or connected).
+   * "disabled": turned off with `?book=0`, for before/after measurements.
+   */
+  status: BookFeedStatus | "off" | "disabled";
   productId: string;
   ladder: Ladder | null;
   /** Total levels held (both sides), e.g. 34,000 for BTC-USD. */
   depth: number;
   reconnect: ReconnectInfo | null;
+}
+
+declare global {
+  interface Window {
+    /** Read by scripts/measure-book.js (snapshot size and build time). */
+    __tickstreamBook?: { readonly stats: BookFeedStats; readonly status: BookFeedStatus };
+  }
+}
+
+/**
+ * `?book=0` turns the order book off, so the same live session can be measured with and
+ * without it. Read through useSyncExternalStore with a server snapshot of `false`: the server
+ * (and the hydration render) can't see the URL, and reading it during render would make the
+ * first client render differ from the server HTML (hydration mismatch).
+ */
+const noSubscription = () => () => {};
+function useBookDisabledByUrl(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => new URLSearchParams(window.location.search).get("book") === "0",
+    () => false,
+  );
 }
 
 const EMPTY_LADDER: Ladder = { asks: [], bids: [], spreadText: null, spreadBpsText: null };
@@ -42,7 +67,9 @@ function connectingState(): OrderBookState {
  *   store subscriptions / listeners, without re-rendering anything.
  */
 export function useOrderBook(): OrderBookState {
-  const live = useTickerStore((s) => s.source === "coinbase");
+  const disabled = useBookDisabledByUrl();
+  const coinbase = useTickerStore((s) => s.source === "coinbase");
+  const live = coinbase && !disabled;
   const selected = useTickerStore((s) => s.selectedProductId);
   const [state, setState] = useState<OrderBookState>(connectingState);
 
@@ -57,7 +84,17 @@ export function useOrderBook(): OrderBookState {
         if (frame === 0) frame = requestAnimationFrame(flush);
       },
       onError: (message) => useTickerStore.getState().setError(`Order book: ${message}`),
+      // Parsing a 900 KB snapshot happens here, outside measureBusy: report it explicitly.
+      onMessageCost: (ms) => perf.recordBusy(ms),
     });
+    window.__tickstreamBook = {
+      get stats() {
+        return feed.stats;
+      },
+      get status() {
+        return feed.status;
+      },
+    };
 
     function flush() {
       frame = 0;
@@ -94,6 +131,7 @@ export function useOrderBook(): OrderBookState {
       unsubscribe();
       window.removeEventListener("online", onOnline);
       feed.stop();
+      delete window.__tickstreamBook;
       // Forget the last ladder. Otherwise, when live data is turned back on, the old book
       // would be shown as "Live" until the new connection's first message: stale data
       // presented as current.
@@ -102,7 +140,8 @@ export function useOrderBook(): OrderBookState {
   }, [live]);
 
   if (!live) {
-    return { status: "off", productId: selected, ladder: EMPTY_LADDER, depth: 0, reconnect: null };
+    const status = disabled ? "disabled" : "off";
+    return { status, productId: selected, ladder: EMPTY_LADDER, depth: 0, reconnect: null };
   }
   return state;
 }
