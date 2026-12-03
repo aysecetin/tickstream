@@ -4,6 +4,7 @@ import { useTickSource } from "@/hooks/useTickSource";
 import { useTickerStore } from "@/store/ticker-store";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { ConnectionHelp } from "./ConnectionHelp";
+import { DetailPanel } from "./DetailPanel";
 import { OrderBookPanel } from "./OrderBookPanel";
 import { PerfPanel } from "./PerfPanel";
 import { SourceControls } from "./SourceControls";
@@ -32,7 +33,10 @@ export function Dashboard() {
       )}
       <div className={styles.workspace}>
         <Watchlist />
-        <OrderBookPanel />
+        <div className={styles.side}>
+          <DetailPanel />
+          <OrderBookPanel />
+        </div>
       </div>
     </main>
   );

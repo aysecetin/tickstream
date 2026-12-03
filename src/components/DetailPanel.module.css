@@ -1,0 +1,129 @@
+.panel {
+  border: 1px solid #1f242b;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pair,
+.muted {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.quote {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.price {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.change {
+  font-size: 12px;
+}
+
+.change[data-dir="up"] {
+  color: var(--up);
+}
+
+.change[data-dir="down"] {
+  color: var(--down);
+}
+
+/* Same height in every state, so the order book below doesn't jump. */
+.chart,
+.placeholder,
+.message {
+  margin: 0;
+  min-height: 118px;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: 96px;
+}
+
+.line {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.svg[data-trend="up"] .line {
+  stroke: var(--up);
+}
+
+.svg[data-trend="down"] .line {
+  stroke: var(--down);
+}
+
+.range {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.placeholder {
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.message p {
+  margin: 0;
+}
+
+.button {
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg);
+  background: #1a1f26;
+  border: 1px solid #2a313a;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.footnote {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
