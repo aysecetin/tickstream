@@ -9,7 +9,7 @@ import styles from "./Watchlist.module.css";
 
 /**
  * The class goes on the <tr>, but nothing on the row itself animates: the CSS uses it to show
- * an opacity-only overlay (::after) in each cell. a/b alternates by flashSeq parity so the
+ * one opacity-only overlay (::after) across the row. a/b alternates by flashSeq parity so the
  * animation restarts on every price change (see Watchlist.module.css).
  */
 function flashClass(row: TickRow): string | undefined {

@@ -57,29 +57,34 @@
  * frame. opacity is a compositor property: the overlay is painted once, then the GPU only
  * changes how transparent that layer is, so the animation needs no repaint.
  *
- * Each cell gets a ::after that covers it (inset: 0). Its color is fixed per direction (up/down);
- * the keyframes only touch opacity. z-index: 0 on the cell creates a stacking context, so the
- * overlay (z-index: -1) sits above the cell's background but BELOW the text, like the old
- * background did. No will-change: that would keep 80 GPU layers alive permanently; the browser
- * promotes the overlay to its own layer while an opacity animation is running anyway.
+ * ONE overlay per row: a ::after on the <tr> covering the whole row (inset: 0). An earlier
+ * version put one overlay in each cell (80 layers for 20 rows); at 1000 msg/s, when nearly every
+ * animation restarts every frame, the per-layer setup cost made it slower than background-color.
+ * One per row means 20 layers instead of 80 (see docs/measurements.md).
+ * position: relative on the <tr> makes it the overlay's containing block (supported by modern
+ * table layout engines). The absolutely positioned ::after is out of flow, so it doesn't become
+ * an extra table cell. z-index: 0 on the row creates a stacking context, so the overlay
+ * (z-index: -1) sits BELOW the text, like the old background did.
+ * No will-change: that would keep the layers alive permanently; the browser promotes the overlay
+ * to its own layer while an opacity animation is running anyway.
  *
  * Restart trick (unchanged): two keyframes with identical content but different names. The class
  * toggles a↔b by flashSeq parity; a change in animation-name makes the browser restart the
  * animation. flashSeq increments on every price change, so parity flips on every update,
  * including an up→down switch. No DOM element is recreated.
  */
-.flashUpA > td,
-.flashUpB > td,
-.flashDownA > td,
-.flashDownB > td {
+.flashUpA,
+.flashUpB,
+.flashDownA,
+.flashDownB {
   position: relative;
   z-index: 0;
 }
 
-.flashUpA > td::after,
-.flashUpB > td::after,
-.flashDownA > td::after,
-.flashDownB > td::after {
+.flashUpA::after,
+.flashUpB::after,
+.flashDownA::after,
+.flashDownB::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -88,13 +93,13 @@
   pointer-events: none;
 }
 
-.flashUpA > td::after,
-.flashUpB > td::after {
+.flashUpA::after,
+.flashUpB::after {
   background-color: rgb(22 199 132 / 0.28);
 }
 
-.flashDownA > td::after,
-.flashDownB > td::after {
+.flashDownA::after,
+.flashDownB::after {
   background-color: rgb(234 57 67 / 0.28);
 }
 
@@ -107,21 +112,21 @@
   to { opacity: 0; }
 }
 
-.flashUpA > td::after,
-.flashDownA > td::after {
+.flashUpA::after,
+.flashDownA::after {
   animation: flash-a 600ms ease-out;
 }
 
-.flashUpB > td::after,
-.flashDownB > td::after {
+.flashUpB::after,
+.flashDownB::after {
   animation: flash-b 600ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flashUpA > td::after,
-  .flashUpB > td::after,
-  .flashDownA > td::after,
-  .flashDownB > td::after {
+  .flashUpA::after,
+  .flashUpB::after,
+  .flashDownA::after,
+  .flashDownB::after {
     animation: none;
   }
 }
