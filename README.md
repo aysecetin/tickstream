@@ -312,7 +312,7 @@ the first rate measured after page load; the script now waits an extra 5 s befor
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 192 unit tests (Vitest)
+npm test             # 201 unit tests (Vitest)
 npm run test:live    # opt-in: order book vs. live Coinbase (network)
 npm run typecheck && npm run lint
 npm run build && npm start
@@ -680,7 +680,7 @@ maliyeti × katman sayısı baskın çıkar. (FPS'ten çıkarım; henüz bir Per
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 192 birim testi (Vitest)
+npm test             # 201 birim testi (Vitest)
 npm run test:live    # isteğe bağlı: emir defterini canlı Coinbase ile karşılaştırır (ağ gerekir)
 npm run typecheck && npm run lint
 npm run build && npm start
