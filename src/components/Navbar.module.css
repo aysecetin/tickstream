@@ -1,0 +1,64 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--bg);
+  border-bottom: 1px solid #1f242b;
+}
+
+.inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.brand {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.nav {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.nav a {
+  flex: none;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.nav a:hover {
+  color: var(--fg);
+  background: #1a1f26;
+}
+
+.nav a:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: -2px;
+}
+
+.status {
+  margin-left: auto;
+}
+
+/* Narrow screens: links get their own scrollable line under the name and status. */
+@media (max-width: 700px) {
+  .inner {
+    flex-wrap: wrap;
+  }
+
+  .nav {
+    order: 1;
+    width: 100%;
+  }
+}

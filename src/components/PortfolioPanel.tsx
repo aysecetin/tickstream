@@ -99,7 +99,7 @@ export function PortfolioPanel() {
   const unknownCost = coins.some((c) => (costBasis[c] ?? null) === null);
 
   return (
-    <section className={styles.panel} aria-label="Simulated portfolio" data-stale={stale}>
+    <section id="portfolio" className={styles.panel} aria-label="Simulated portfolio" data-stale={stale}>
       <header className={styles.header}>
         <h2 className={styles.title}>Portfolio</h2>
         <span className={styles.simTag}>Simulated</span>

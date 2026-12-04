@@ -90,6 +90,8 @@ Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements
   per-coin quantity, average cost, value and unrealized P&L, realized P&L and cash. Cost basis is tracked with
   the average-cost method; coins bought before it existed show "unknown" cost instead of a guess. Holdings are
   never valued at simulator prices, and last-known values are marked while the connection is down.
+- **Navbar and About:** a sticky bar that jumps between sections on one page (live connections stay up) and a
+  short Turkish + English note on the problem the demo addresses and why it was built.
 - **Detail panel** for the selected pair: price, 24h change and a hand-rolled SVG line of the last ~25 h
   (5-minute closes fetched from Coinbase REST, which allows browser CORS), with the last point moved by the
   live ticker. Product switches abort the previous request; loading, error (retry), empty and simulator states.
@@ -450,6 +452,8 @@ Tam yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measuremen
   Maliyet ortalama maliyet yöntemiyle tutulur; bu takip eklenmeden önce alınan coin'lerde tahmin yerine
   "unknown" (bilinmiyor) yazar. Varlıklar asla simülatör fiyatıyla değerlenmez; bağlantı kopukken son bilinen
   değerler işaretlenir.
+- **Navbar ve Hakkında:** tek sayfada bölümler arasında gezdiren sabit üst çubuk (canlı bağlantılar kopmaz) ve
+  demonun hangi probleme hizmet ettiğini, neden yapıldığını anlatan Türkçe + İngilizce kısa bir bölüm.
 - **Detay paneli:** seçili parite için fiyat, 24 saatlik değişim ve son ~25 saatin elle yazılmış SVG çizgisi
   (Coinbase REST'ten 5 dakikalık kapanışlar; uç nokta tarayıcı CORS'una izin veriyor). Son noktayı canlı ticker
   hareket ettirir. Parite değişince önceki istek iptal edilir; yükleniyor, hata (tekrar dene), boş ve simülatör durumları var.

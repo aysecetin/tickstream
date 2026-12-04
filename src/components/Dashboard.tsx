@@ -5,11 +5,12 @@ import { useTickSource } from "@/hooks/useTickSource";
 import { useTickerStore } from "@/store/ticker-store";
 import { AlertsPanel } from "./AlertsPanel";
 import { AlertToasts } from "./AlertToasts";
-import { ConnectionBadge } from "./ConnectionBadge";
+import { AboutSection } from "./AboutSection";
 import { ConnectionHelp } from "./ConnectionHelp";
 import { DetailPanel } from "./DetailPanel";
 import { StaleNotice } from "./StaleNotice";
 import { MarketPanels } from "./MarketPanels";
+import { Navbar } from "./Navbar";
 import { PerfPanel } from "./PerfPanel";
 import { PortfolioPanel } from "./PortfolioPanel";
 import { SourceControls } from "./SourceControls";
@@ -23,44 +24,46 @@ export function Dashboard() {
   const simulated = useTickerStore((s) => s.source === "simulator");
 
   return (
-    <main className={styles.main}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>Tickstream</h1>
-        <ConnectionBadge />
-      </header>
-      <SourceControls />
-      <PerfPanel />
-      <ConnectionHelp />
-      {lastError && <p className={styles.error}>{lastError}</p>}
-      {simulated && (
-        <p className={styles.simulatedLabel}>
-          Simulated data: prices are generated in your browser, not real market prices.
-        </p>
-      )}
-      <StaleNotice />
-      <div className={styles.workspace}>
-        <div className={styles.primary}>
-          <Watchlist />
-          <PortfolioPanel />
+    <>
+      <Navbar />
+      <main className={styles.main}>
+        <SourceControls />
+        <PerfPanel />
+        <ConnectionHelp />
+        {lastError && <p className={styles.error}>{lastError}</p>}
+        {simulated && (
+          <p className={styles.simulatedLabel}>
+            Simulated data: prices are generated in your browser, not real market prices.
+          </p>
+        )}
+        <StaleNotice />
+        <div className={styles.workspace}>
+          <div className={styles.primary}>
+            <div id="markets">
+              <Watchlist />
+            </div>
+            <PortfolioPanel />
+          </div>
+          <div className={styles.side}>
+            <DetailPanel />
+            <AlertsPanel />
+            <MarketPanels />
+          </div>
         </div>
-        <div className={styles.side}>
-          <DetailPanel />
-          <AlertsPanel />
-          <MarketPanels />
-        </div>
-      </div>
-      <footer className={styles.footer}>
-        <p>
-          <strong>Demo / portfolio project.</strong> Prices come from Coinbase&apos;s free public feed and may be
-          delayed or incomplete; simulator prices are not real. Nothing here is investment advice.
-        </p>
-        <p lang="tr">
-          Bu site bir portfolyo demosudur. Fiyatlar Coinbase&apos;in ücretsiz, herkese açık verisinden gelir; gecikmeli
-          veya eksik olabilir. Simülatördeki fiyatlar gerçek değildir. Yatırım tavsiyesi değildir.
-        </p>
-        <p className={styles.copyright} lang="tr">© 2026 Ayşe Çetin. Tüm hakları saklıdır.</p>
-      </footer>
-      <AlertToasts />
-    </main>
+        <AboutSection />
+        <footer className={styles.footer}>
+          <p>
+            <strong>Demo / portfolio project.</strong> Prices come from Coinbase&apos;s free public feed and may be
+            delayed or incomplete; simulator prices are not real. Nothing here is investment advice.
+          </p>
+          <p lang="tr">
+            Bu site bir portfolyo demosudur. Fiyatlar Coinbase&apos;in ücretsiz, herkese açık verisinden gelir; gecikmeli
+            veya eksik olabilir. Simülatördeki fiyatlar gerçek değildir. Yatırım tavsiyesi değildir.
+          </p>
+          <p className={styles.copyright} lang="tr">© 2026 Ayşe Çetin. Tüm hakları saklıdır.</p>
+        </footer>
+        <AlertToasts />
+      </main>
+    </>
   );
 }

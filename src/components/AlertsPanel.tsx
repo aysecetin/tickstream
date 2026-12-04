@@ -77,7 +77,7 @@ export function AlertsPanel() {
   };
 
   return (
-    <section className={styles.panel} aria-labelledby="alerts-title">
+    <section id="alerts" className={styles.panel} aria-labelledby="alerts-title">
       <header className={styles.header}>
         <h2 id="alerts-title" className={styles.title}>
           Price alerts

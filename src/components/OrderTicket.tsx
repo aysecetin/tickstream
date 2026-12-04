@@ -131,7 +131,7 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
 
   if (book.status === "off" || book.status === "disabled") {
     return (
-      <section className={styles.panel} aria-label="Simulated trading">
+      <section id="trade" className={styles.panel} aria-label="Simulated trading">
         {header}
         <div className={styles.message}>
           <p>Simulated trading fills against the live order book, so it&apos;s off while {book.status === "off" ? "prices are simulated" : "the order book is disabled"}.</p>
@@ -147,7 +147,7 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
 
   const pay = side === "buy";
   return (
-    <section className={styles.panel} aria-label="Simulated trading">
+    <section id="trade" className={styles.panel} aria-label="Simulated trading">
       {header}
 
       <div className={styles.sides} role="group" aria-label="Order side">
