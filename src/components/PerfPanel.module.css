@@ -1,6 +1,6 @@
 .panel {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)); /* 8 stats: no empty cell */
   gap: 1px;
   margin-bottom: 20px;
   border: 1px solid #1f242b;
@@ -33,4 +33,10 @@
   font-size: 11px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

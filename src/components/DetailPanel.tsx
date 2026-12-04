@@ -106,12 +106,18 @@ export function DetailPanel() {
       )}
 
       <p className={styles.footnote}>
-        {stale ? (
-          <span className={styles.paused}>Paused (no connection)</span>
+        {history.status === "off" ? (
+          "Simulated prices"
         ) : (
-          lastTrade && <>Last trade {lastTrade}</>
+          <>
+            {stale ? (
+              <span className={styles.paused}>Paused (no connection)</span>
+            ) : (
+              lastTrade && <>Last trade {lastTrade}</>
+            )}
+            {(stale || lastTrade) && " · "}5-minute closes from Coinbase REST
+          </>
         )}
-        {(stale || lastTrade) && " · "}5-minute closes from Coinbase REST
       </p>
     </section>
   );
