@@ -7,10 +7,10 @@
 
 <a id="screenshots"></a>**Screenshots** (taken from the live site):
 
-| Live Coinbase data: watchlist, chart, order book | Selected pair: 24h chart + order book |
+| Live Coinbase data: watchlist, chart, alerts, trading | Selected pair: 24h chart + order book |
 |---|---|
-| ![Live view with watchlist, BTC chart and order book](docs/screenshots/live.jpg) | ![ETH detail panel and order book with depth bars and spread](docs/screenshots/book.jpg) |
-| **Simulator at 1000 msg/s:** labeled as simulated; chart and book hide | **Connection lost:** prices dimmed, age shown, reconnecting with backoff |
+| ![Live view with performance panel, watchlist, BTC chart, alerts and trade ticket](docs/screenshots/live.jpg) | ![ETH detail panel and order book with depth bars and spread](docs/screenshots/book.jpg) |
+| **Simulator at 1000 msg/s:** 60 FPS, labeled as simulated; chart and book hide | **Connection lost:** prices dimmed, age shown, reconnecting with backoff |
 | ![Simulator at 1000 messages per second](docs/screenshots/simulator.jpg) | ![Stale data notice while reconnecting](docs/screenshots/stale.jpg) |
 
 **Simulated portfolio:** play-money holdings valued at live prices
@@ -369,10 +369,10 @@ backoff test runs in milliseconds.
 
 **Ekran görüntüleri** (canlı siteden):
 
-| Canlı Coinbase verisi: izleme listesi, grafik, emir defteri | Seçili parite: 24 saatlik grafik + emir defteri |
+| Canlı Coinbase verisi: izleme listesi, grafik, alarmlar, alım-satım | Seçili parite: 24 saatlik grafik + emir defteri |
 |---|---|
-| ![İzleme listesi, BTC grafiği ve emir defteriyle canlı görünüm](docs/screenshots/live.jpg) | ![Derinlik çubukları ve spread ile ETH detay paneli ve emir defteri](docs/screenshots/book.jpg) |
-| **Simülatör, 1000 mesaj/sn:** "simüle" diye etiketli; grafik ve defter gizlenir | **Bağlantı koptu:** fiyatlar soluk, verinin yaşı yazıyor, geri çekilmeyle yeniden bağlanıyor |
+| ![Performans paneli, izleme listesi, BTC grafiği, alarmlar ve emir formuyla canlı görünüm](docs/screenshots/live.jpg) | ![Derinlik çubukları ve spread ile ETH detay paneli ve emir defteri](docs/screenshots/book.jpg) |
+| **Simülatör, 1000 mesaj/sn:** 60 FPS, "simüle" diye etiketli; grafik ve defter gizlenir | **Bağlantı koptu:** fiyatlar soluk, verinin yaşı yazıyor, geri çekilmeyle yeniden bağlanıyor |
 | ![Saniyede 1000 mesajla simülatör](docs/screenshots/simulator.jpg) | ![Yeniden bağlanırken bayat veri uyarısı](docs/screenshots/stale.jpg) |
 
 **Simüle portföy:** sanal parayla alınanlar canlı fiyatlarla değerlenir
