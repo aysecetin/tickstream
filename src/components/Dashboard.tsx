@@ -11,6 +11,7 @@ import { DetailPanel } from "./DetailPanel";
 import { StaleNotice } from "./StaleNotice";
 import { MarketPanels } from "./MarketPanels";
 import { PerfPanel } from "./PerfPanel";
+import { PortfolioPanel } from "./PortfolioPanel";
 import { SourceControls } from "./SourceControls";
 import styles from "./Dashboard.module.css";
 import { Watchlist } from "./Watchlist";
@@ -38,7 +39,10 @@ export function Dashboard() {
       )}
       <StaleNotice />
       <div className={styles.workspace}>
-        <Watchlist />
+        <div className={styles.primary}>
+          <Watchlist />
+          <PortfolioPanel />
+        </div>
         <div className={styles.side}>
           <DetailPanel />
           <AlertsPanel />

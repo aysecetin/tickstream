@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { safeLocalStorage } from "@/lib/safe-storage";
 import type { TradeSide } from "@/lib/trade/fill";
+import { applyFillToCost } from "@/lib/trade/portfolio";
 
 /** Every simulated account starts here. Play money, clearly labeled in the UI. */
 export const STARTING_USD = 10_000;
@@ -31,12 +32,43 @@ interface TradeState {
   /** Keyed by currency: "USD", "BTC", "ETH"… Missing = 0. */
   balances: Record<string, number>;
   orders: SimOrder[];
+  /**
+   * Total cost of the coins held, per currency (quantities live in `balances`). null = unknown.
+   * Tracked here, not derived from `orders`, which only keeps the newest ones.
+   */
+  costBasis: Record<string, number | null>;
+  /** Profit/loss locked in by sells whose cost was known. */
+  realizedPnl: number;
+  /** True if some sells aren't in realizedPnl because their cost was unknown. */
+  realizedIncomplete: boolean;
   /** Applies a confirmed simulated fill to the balances and records it. */
   execute(fill: Fill): SimOrder;
   reset(): void;
 }
 
-const initial = (): Pick<TradeState, "balances" | "orders"> => ({ balances: { USD: STARTING_USD }, orders: [] });
+type SavedState = Pick<TradeState, "balances" | "orders" | "costBasis" | "realizedPnl" | "realizedIncomplete">;
+
+const initial = (): SavedState => ({
+  balances: { USD: STARTING_USD },
+  orders: [],
+  costBasis: {},
+  realizedPnl: 0,
+  realizedIncomplete: false,
+});
+
+/**
+ * Version 1 saves have no cost basis. What was paid for those coins is marked unknown rather
+ * than guessed (today's price would show a made-up "no profit, no loss").
+ */
+export function migrateAccount(saved: unknown, version: number): SavedState {
+  const old = { ...initial(), ...(saved as Partial<SavedState>) };
+  if (version >= 2) return old;
+  const costBasis: SavedState["costBasis"] = {};
+  for (const [coin, qty] of Object.entries(old.balances)) {
+    if (coin !== "USD" && qty > 0) costBasis[coin] = null;
+  }
+  return { ...old, costBasis, realizedIncomplete: old.orders.some((o) => o.side === "sell") };
+}
 
 /** Floating-point dust (5e-17 BTC left after selling "all") shows as a tiny non-zero balance. */
 const clean = (n: number) => (Math.abs(n) < 1e-10 ? 0 : n);
@@ -59,6 +91,7 @@ export const useTradeStore = create<TradeState>()(
         const b = { ...get().balances };
         const usd = b.USD ?? 0;
         const coins = b[base] ?? 0;
+        const update = applyFillToCost(coins, get().costBasis[base] ?? null, fill);
         if (fill.side === "buy") {
           b.USD = clean(usd - fill.quote);
           b[base] = clean(coins + fill.base);
@@ -66,17 +99,32 @@ export const useTradeStore = create<TradeState>()(
           b.USD = clean(usd + fill.quote);
           b[base] = clean(coins - fill.base);
         }
-        set({ balances: b, orders: [order, ...get().orders].slice(0, MAX_ORDERS) });
+        const costBasis = { ...get().costBasis, [base]: update.cost };
+        if (b[base] === 0) delete costBasis[base];
+        set({
+          balances: b,
+          orders: [order, ...get().orders].slice(0, MAX_ORDERS),
+          costBasis,
+          realizedPnl: get().realizedPnl + (update.realized ?? 0),
+          realizedIncomplete: get().realizedIncomplete || update.realized === null,
+        });
         return order;
       },
       reset: () => set(initial()),
     }),
     {
       name: "tickstream-sim-account",
-      version: 1,
+      version: 2,
+      migrate: migrateAccount,
       // No storage (tests, server, blocked site data): falls back to memory instead of throwing.
       storage: createJSONStorage(safeLocalStorage),
-      partialize: (s) => ({ balances: s.balances, orders: s.orders }),
+      partialize: (s): SavedState => ({
+        balances: s.balances,
+        orders: s.orders,
+        costBasis: s.costBasis,
+        realizedPnl: s.realizedPnl,
+        realizedIncomplete: s.realizedIncomplete,
+      }),
       skipHydration: true,
     },
   ),

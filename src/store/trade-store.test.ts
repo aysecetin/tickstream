@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { STARTING_USD, useTradeStore } from "./trade-store";
+import { migrateAccount, STARTING_USD, useTradeStore } from "./trade-store";
 
 beforeEach(() => useTradeStore.getState().reset());
 
@@ -31,5 +31,27 @@ describe("simulated account", () => {
     expect(useTradeStore.getState().orders.map((o) => o.productId)).toEqual(["ETH-USD", "BTC-USD"]);
     reset();
     expect(useTradeStore.getState()).toMatchObject({ balances: { USD: STARTING_USD }, orders: [] });
+  });
+
+  it("tracks average cost and realized P&L, and drops a closed position", () => {
+    const { execute } = useTradeStore.getState();
+    execute({ productId: "BTC-USD", side: "buy", base: 1, quote: 100, avgPrice: 100 });
+    execute({ productId: "BTC-USD", side: "buy", base: 1, quote: 200, avgPrice: 200 });
+    execute({ productId: "BTC-USD", side: "sell", base: 1, quote: 180, avgPrice: 180 });
+    expect(useTradeStore.getState()).toMatchObject({ costBasis: { BTC: 150 }, realizedPnl: 30 });
+
+    execute({ productId: "BTC-USD", side: "sell", base: 1, quote: 100, avgPrice: 100 });
+    expect(useTradeStore.getState()).toMatchObject({ costBasis: {}, realizedPnl: -20, realizedIncomplete: false });
+  });
+
+  it("migrates a version 1 save with unknown cost instead of a guessed one", () => {
+    const order = { id: 1, at: 1, productId: "BTC-USD", side: "sell" as const, base: 1, quote: 1, avgPrice: 1 };
+    const migrated = migrateAccount({ balances: { USD: 9000, BTC: 0.02, ETH: 0 }, orders: [order] }, 1);
+    expect(migrated).toMatchObject({
+      balances: { USD: 9000, BTC: 0.02, ETH: 0 },
+      costBasis: { BTC: null },
+      realizedPnl: 0,
+      realizedIncomplete: true,
+    });
   });
 });

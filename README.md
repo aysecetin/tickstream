@@ -86,6 +86,10 @@ Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements
   amount, balance, minimum size and book depth; asks for confirmation, then fills against a **play-money**
   account ($10,000, saved in the browser, resettable). Nothing is sent anywhere; it's labeled "Simulated"
   and turns off while the book is syncing, the connection is lost or prices are simulated.
+- **Simulated portfolio:** what you bought with play money, valued at live prices: total value and return,
+  per-coin quantity, average cost, value and unrealized P&L, realized P&L and cash. Cost basis is tracked with
+  the average-cost method; coins bought before it existed show "unknown" cost instead of a guess. Holdings are
+  never valued at simulator prices, and last-known values are marked while the connection is down.
 - **Detail panel** for the selected pair: price, 24h change and a hand-rolled SVG line of the last ~25 h
   (5-minute closes fetched from Coinbase REST, which allows browser CORS), with the last point moved by the
   live ticker. Product switches abort the previous request; loading, error (retry), empty and simulator states.
@@ -310,7 +314,7 @@ npm run build && npm start
 
 ## Tests
 
-192 tests across 18 files, all pure TypeScript, no browser or network needed:
+201 tests across 19 files, all pure TypeScript, no browser or network needed:
 
 | Area | What's covered |
 |---|---|
@@ -323,6 +327,7 @@ npm run build && npm start
 | `book/*` | sorted levels + binary search, snapshot/update/zero-size delete, randomized model check, `level2_batch` parsing, resync on switch / drop / bad message, ladder |
 | `chart/candles` | candle parsing, live last-point merge, SVG path, HTTP loading/error/empty/abort states |
 | `trade/fill`, `trade-store` | market fill walk (partial last level, impact, incomplete depth), order validation messages, decimal input parsing, balances after buy/sell, no dust after selling all |
+| `trade/portfolio`, `trade-store` | average cost over buys and partial sells, realized P&L, unknown cost stays unknown, no partial total without every price, migration of saved accounts |
 | `alerts`, `alert-store` | refuse alerts that would fire immediately, touching the target counts, only changed pairs checked, a gap past the target still fires, an alert fires once |
 | `StaleNotice`, `list-nav` | 2 s grace period and age, keyboard navigation |
 | `perf/monitor` | per-second rates, avg/p95/max, window reset, memory cap |
@@ -440,6 +445,11 @@ Tam yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measuremen
   sayısını tahmin eder; tutarı, bakiyeyi, minimum tutarı ve defter derinliğini doğrular; onay ister, sonra
   **sanal parayla** (10.000 $, tarayıcıda saklanır, sıfırlanabilir) işler. Hiçbir yere bir şey gönderilmez;
   "Simulated" diye etiketlidir ve defter senkronize olurken, bağlantı kopukken ya da fiyatlar simüleyken kapanır.
+- **Simüle portföy:** sanal parayla aldıkların canlı fiyatlarla değerlenir: toplam değer ve getiri, coin
+  bazında miktar, ortalama maliyet, güncel değer ve gerçekleşmemiş kâr/zarar, gerçekleşen kâr/zarar ve nakit.
+  Maliyet ortalama maliyet yöntemiyle tutulur; bu takip eklenmeden önce alınan coin'lerde tahmin yerine
+  "unknown" (bilinmiyor) yazar. Varlıklar asla simülatör fiyatıyla değerlenmez; bağlantı kopukken son bilinen
+  değerler işaretlenir.
 - **Detay paneli:** seçili parite için fiyat, 24 saatlik değişim ve son ~25 saatin elle yazılmış SVG çizgisi
   (Coinbase REST'ten 5 dakikalık kapanışlar; uç nokta tarayıcı CORS'una izin veriyor). Son noktayı canlı ticker
   hareket ettirir. Parite değişince önceki istek iptal edilir; yükleniyor, hata (tekrar dene), boş ve simülatör durumları var.
@@ -666,7 +676,7 @@ npm run build && npm start
 
 ### Testler
 
-18 dosyada 192 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
+19 dosyada 201 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
 
 | Alan | Neler kapsanıyor |
 |---|---|
@@ -679,6 +689,7 @@ npm run build && npm start
 | `book/*` | sıralı seviyeler + ikili arama, snapshot/güncelleme/sıfır miktarlı seviyeyi silme, rastgele model kontrolü, `level2_batch` ayrıştırma, seçim değişimi / kopma / bozuk mesajda yeniden senkronizasyon, merdiven |
 | `chart/candles` | mum ayrıştırma, canlı son nokta birleştirme, SVG path, HTTP yükleniyor/hata/boş/iptal durumları |
 | `trade/fill`, `trade-store` | piyasa emri dolum hesabı (son seviyeden kısmi dolum, fiyat etkisi, yetersiz derinlik), doğrulama mesajları, ondalık girişi ayrıştırma, alım/satım sonrası bakiye, "hepsini sat" sonrası kırıntı kalmaması |
+| `trade/portfolio`, `trade-store` | alımlar ve kısmi satışlarda ortalama maliyet, gerçekleşen kâr/zarar, bilinmeyen maliyetin bilinmez kalması, her fiyat yokken kısmi toplam göstermeme, kayıtlı hesapların taşınması |
 | `alerts`, `alert-store` | hemen tetiklenecek alarmı reddetme, hedefe dokunmanın sayılması, yalnızca değişen paritelerin kontrolü, hedefin ötesine atlayan fiyatın da tetiklemesi, alarmın tek kez tetiklenmesi |
 | `StaleNotice`, `list-nav` | 2 sn bekleme süresi ve veri yaşı, klavye gezinmesi |
 | `perf/monitor` | saniye başına oranlar, ort./p95/maks., pencere sıfırlama, bellek sınırı |

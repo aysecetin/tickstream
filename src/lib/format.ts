@@ -44,3 +44,15 @@ const compactUsd = new Intl.NumberFormat("en-US", {
 export function formatCompactUsd(value: number): string {
   return compactUsd.format(value);
 }
+
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const signedUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", signDisplay: "exceptZero" });
+
+export function formatUsd(value: number): string {
+  return usd.format(value);
+}
+
+/** Profit/loss: "+$12.30", "-$4.00", "$0.00" */
+export function formatSignedUsd(value: number): string {
+  return signedUsd.format(value);
+}
