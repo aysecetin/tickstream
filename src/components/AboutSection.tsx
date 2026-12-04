@@ -14,7 +14,7 @@ const COPY = {
     problem:
       "Bir piyasa ekranına saniyede yüzlerce fiyat güncellemesi gelir. Her mesajda ekranı yeniden çizmek, özellikle zayıf cihazlarda takılmaya ve gecikmiş fiyatlara yol açar.",
     workTitle: "Ne yaptım",
-    work: "Önce naif sürümü yazıp ölçtüm. Sonra güncellemeleri kare başına bire indirdim ve yalnızca değişen satırın çizilmesini sağladım. Üzerine canlı emir defteri, grafik, fiyat alarmları, sanal parayla alım-satım ve portföy ekledim. Gerçek emir gönderilmez.",
+    work: "Önce en basit hâlini (naif sürüm) yazıp ölçtüm. Sonra güncellemeleri kare başına bire indirdim ve yalnızca değişen satırın çizilmesini sağladım. Üzerine canlı emir defteri, grafik, fiyat alarmları, sanal parayla alım-satım ve portföy ekledim. Gerçek emir gönderilmez.",
     resultsTitle: "Çıktılar",
     caption: "6× yavaşlatılmış CPU, saniyede 1000 simüle mesaj",
     columns: ["Ölçüm", "Önce", "Sonra"],
@@ -25,7 +25,7 @@ const COPY = {
     problem:
       "A market screen gets hundreds of price updates per second. Redrawing on every message causes jank and late prices, especially on slower devices.",
     workTitle: "What I did",
-    work: "I built the naive version first and measured it. Then I applied updates once per frame and made only the changed row re-render. On top of that I added a live order book, a chart, price alerts, play-money trading and a portfolio. No real order is ever sent.",
+    work: "I built the simplest (naive) version first and measured it. Then I applied updates once per frame and made only the changed row re-render. On top of that I added a live order book, a chart, price alerts, play-money trading and a portfolio. No real order is ever sent.",
     resultsTitle: "Results",
     caption: "6× slowed CPU, 1000 simulated messages per second",
     columns: ["Metric", "Before", "After"],
