@@ -76,6 +76,11 @@ Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements
 - **Instrument selection:** click a row or use ↑/↓/Home/End; the detail panel and order book follow it.
 - **Live order book** (top 10 per side) with depth bars, spread in bps, and resync on switch/drop/bad data.
   Real data only, hidden while the simulator runs; `?book=0` turns it off for measurements.
+- **Simulated trading:** a market order ticket (buy/sell, in USD or coins, 25/50/75%/Max) that walks the
+  live order book to estimate the average fill price, price impact in bps and levels used; validates
+  amount, balance, minimum size and book depth; asks for confirmation, then fills against a **play-money**
+  account ($10,000, saved in the browser, resettable). Nothing is sent anywhere; it's labeled "Simulated"
+  and turns off while the book is syncing, the connection is lost or prices are simulated.
 - **Detail panel** for the selected pair: price, 24h change and a hand-rolled SVG line of the last ~25 h
   (5-minute closes fetched from Coinbase REST, which allows browser CORS), with the last point moved by the
   live ticker. Product switches abort the previous request; loading, error (retry), empty and simulator states.
@@ -127,7 +132,7 @@ src/
 │   └── format.ts · list-nav.ts                       (cached Intl formatters, keyboard nav)
 ├── store/      ticker-store                           (Zustand + pure applyTick, stale selector)
 ├── hooks/      useTickSource · useOrderBook · usePriceHistory
-└── components/ Dashboard · Watchlist · DetailPanel · OrderBookPanel · StaleNotice · PerfPanel · …
+└── components/ Dashboard · Watchlist · DetailPanel · OrderTicket · OrderBookPanel · StaleNotice · …
 ```
 
 ## Design decisions
@@ -292,7 +297,7 @@ the first rate measured after page load; the script now waits an extra 5 s befor
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 168 unit tests (Vitest)
+npm test             # 183 unit tests (Vitest)
 npm run test:live    # opt-in: order book vs. live Coinbase (network)
 npm run typecheck && npm run lint
 npm run build && npm start
@@ -300,7 +305,7 @@ npm run build && npm start
 
 ## Tests
 
-168 tests across 14 files, all pure TypeScript, no browser or network needed:
+183 tests across 16 files, all pure TypeScript, no browser or network needed:
 
 | Area | What's covered |
 |---|---|
@@ -312,6 +317,7 @@ npm run build && npm start
 | `ticker-store` | direction/flash logic, immutability, single notification per batch, untouched rows keep identity, out-of-order drop, stale selector |
 | `book/*` | sorted levels + binary search, snapshot/update/zero-size delete, randomized model check, `level2_batch` parsing, resync on switch / drop / bad message, ladder |
 | `chart/candles` | candle parsing, live last-point merge, SVG path, HTTP loading/error/empty/abort states |
+| `trade/fill`, `trade-store` | market fill walk (partial last level, impact, incomplete depth), order validation messages, decimal input parsing, balances after buy/sell, no dust after selling all |
 | `StaleNotice`, `list-nav` | 2 s grace period and age, keyboard navigation |
 | `perf/monitor` | per-second rates, avg/p95/max, window reset, memory cap |
 
@@ -418,6 +424,11 @@ Tam yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measuremen
 - **Canlı emir defteri** (her taraf için en iyi 10 seviye): derinlik çubukları, bps cinsinden spread; seçim
   değişince, bağlantı kopunca veya bozuk veride yeniden senkronize olur. Yalnızca gerçek veri, simülatör
   çalışırken gizlenir; `?book=0` ölçümler için kapatır.
+- **Simüle alım-satım:** piyasa emri formu (Al/Sat, USD ya da coin cinsinden, %25/50/75/Max). Canlı emir
+  defterinde seviye seviye ilerleyerek ortalama dolum fiyatını, bps cinsinden fiyat etkisini ve kullanılan seviye
+  sayısını tahmin eder; tutarı, bakiyeyi, minimum tutarı ve defter derinliğini doğrular; onay ister, sonra
+  **sanal parayla** (10.000 $, tarayıcıda saklanır, sıfırlanabilir) işler. Hiçbir yere bir şey gönderilmez;
+  "Simulated" diye etiketlidir ve defter senkronize olurken, bağlantı kopukken ya da fiyatlar simüleyken kapanır.
 - **Detay paneli:** seçili parite için fiyat, 24 saatlik değişim ve son ~25 saatin elle yazılmış SVG çizgisi
   (Coinbase REST'ten 5 dakikalık kapanışlar; uç nokta tarayıcı CORS'una izin veriyor). Son noktayı canlı ticker
   hareket ettirir. Parite değişince önceki istek iptal edilir; yükleniyor, hata (tekrar dene), boş ve simülatör durumları var.
@@ -472,7 +483,7 @@ src/
 │   └── format.ts · list-nav.ts                (biçimleyici, klavye)
 ├── store/      ticker-store                    (Zustand + saf applyTick)
 ├── hooks/      useTickSource · useOrderBook · usePriceHistory
-└── components/ Dashboard · Watchlist · DetailPanel · OrderBookPanel · StaleNotice · PerfPanel · …
+└── components/ Dashboard · Watchlist · DetailPanel · OrderTicket · OrderBookPanel · StaleNotice · …
 ```
 
 <a id="tr-kararlar"></a>
@@ -636,7 +647,7 @@ maliyeti × katman sayısı baskın çıkar. (FPS'ten çıkarım; henüz bir Per
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 168 birim testi (Vitest)
+npm test             # 183 birim testi (Vitest)
 npm run test:live    # isteğe bağlı: emir defterini canlı Coinbase ile karşılaştırır (ağ gerekir)
 npm run typecheck && npm run lint
 npm run build && npm start
@@ -644,7 +655,7 @@ npm run build && npm start
 
 ### Testler
 
-14 dosyada 168 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
+16 dosyada 183 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
 
 | Alan | Neler kapsanıyor |
 |---|---|
@@ -656,6 +667,7 @@ npm run build && npm start
 | `ticker-store` | yön/flash mantığı, değişmezlik, toplu güncelleme başına tek bildirim, dokunulmayan satırların kimliği, sırası bozuk tick'i atma, bayatlık seçicisi |
 | `book/*` | sıralı seviyeler + ikili arama, snapshot/güncelleme/sıfır miktarlı seviyeyi silme, rastgele model kontrolü, `level2_batch` ayrıştırma, seçim değişimi / kopma / bozuk mesajda yeniden senkronizasyon, merdiven |
 | `chart/candles` | mum ayrıştırma, canlı son nokta birleştirme, SVG path, HTTP yükleniyor/hata/boş/iptal durumları |
+| `trade/fill`, `trade-store` | piyasa emri dolum hesabı (son seviyeden kısmi dolum, fiyat etkisi, yetersiz derinlik), doğrulama mesajları, ondalık girişi ayrıştırma, alım/satım sonrası bakiye, "hepsini sat" sonrası kırıntı kalmaması |
 | `StaleNotice`, `list-nav` | 2 sn bekleme süresi ve veri yaşı, klavye gezinmesi |
 | `perf/monitor` | saniye başına oranlar, ort./p95/maks., pencere sıfırlama, bellek sınırı |
 
