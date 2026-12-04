@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BookFeed, type BookFeedStats, type BookFeedStatus } from "@/lib/book/book-feed";
 import { buildLadder, type Ladder, ladderSignature } from "@/lib/book/ladder";
+import type { Level } from "@/lib/book/sorted-levels";
 import type { ReconnectInfo } from "@/lib/feed/source";
 import { perf, runInFrame } from "@/lib/perf/runtime";
 import { useTickerStore } from "@/store/ticker-store";
@@ -20,6 +21,12 @@ export interface OrderBookState {
   /** Total levels held (both sides), e.g. 34,000 for BTC-USD. */
   depth: number;
   reconnect: ReconnectInfo | null;
+  /**
+   * The best `n` levels of one side, read from the live book at call time (copies).
+   * Empty unless the book is ready. Used by the order ticket to estimate fills deeper than
+   * the 10 levels on screen; the ticket calls it when this state changes or the user types.
+   */
+  takeLevels(side: "asks" | "bids", n: number): Level[];
 }
 
 declare global {
@@ -45,6 +52,7 @@ function useBookDisabledByUrl(): boolean {
 }
 
 const EMPTY_LADDER: Ladder = { asks: [], bids: [], spreadText: null, spreadBpsText: null };
+const noLevels = (): Level[] => [];
 
 function connectingState(): OrderBookState {
   return {
@@ -53,6 +61,7 @@ function connectingState(): OrderBookState {
     ladder: null,
     depth: 0,
     reconnect: null,
+    takeLevels: noLevels,
   };
 }
 
@@ -87,6 +96,8 @@ export function useOrderBook(): OrderBookState {
       // Parsing a 900 KB snapshot happens here, outside measureBusy: report it explicitly.
       onMessageCost: (ms) => perf.recordBusy(ms),
     });
+    const takeLevels = (side: "asks" | "bids", n: number): Level[] =>
+      feed.status === "ready" ? feed.book[side].top(n) : [];
     window.__tickstreamBook = {
       get stats() {
         return feed.stats;
@@ -113,6 +124,7 @@ export function useOrderBook(): OrderBookState {
           ladder: status === "ready" ? buildLadder(view) : null,
           depth: view.depth,
           reconnect: feed.reconnect,
+          takeLevels,
         });
       });
     }
@@ -141,7 +153,7 @@ export function useOrderBook(): OrderBookState {
 
   if (!live) {
     const status = disabled ? "disabled" : "off";
-    return { status, productId: selected, ladder: EMPTY_LADDER, depth: 0, reconnect: null };
+    return { status, productId: selected, ladder: EMPTY_LADDER, depth: 0, reconnect: null, takeLevels: noLevels };
   }
   return state;
 }

@@ -1,0 +1,35 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { STARTING_USD, useTradeStore } from "./trade-store";
+
+beforeEach(() => useTradeStore.getState().reset());
+
+describe("simulated account", () => {
+  it("starts with play money only", () => {
+    expect(useTradeStore.getState().balances).toEqual({ USD: STARTING_USD });
+  });
+
+  it("a buy moves USD into coins; a sell moves it back", () => {
+    const { execute } = useTradeStore.getState();
+    execute({ productId: "BTC-USD", side: "buy", base: 0.02, quote: 1000, avgPrice: 50_000 });
+    expect(useTradeStore.getState().balances).toEqual({ USD: 9000, BTC: 0.02 });
+
+    execute({ productId: "BTC-USD", side: "sell", base: 0.02, quote: 1100, avgPrice: 55_000 });
+    expect(useTradeStore.getState().balances).toEqual({ USD: 10_100, BTC: 0 });
+  });
+
+  it("selling everything leaves exactly 0, not floating-point dust", () => {
+    const { execute } = useTradeStore.getState();
+    execute({ productId: "ETH-USD", side: "buy", base: 0.1 + 0.2, quote: 300, avgPrice: 1000 });
+    execute({ productId: "ETH-USD", side: "sell", base: 0.3, quote: 300, avgPrice: 1000 });
+    expect(useTradeStore.getState().balances.ETH).toBe(0);
+  });
+
+  it("keeps the newest orders first and reset clears everything", () => {
+    const { execute, reset } = useTradeStore.getState();
+    execute({ productId: "BTC-USD", side: "buy", base: 0.01, quote: 500, avgPrice: 50_000 });
+    execute({ productId: "ETH-USD", side: "buy", base: 0.1, quote: 160, avgPrice: 1600 });
+    expect(useTradeStore.getState().orders.map((o) => o.productId)).toEqual(["ETH-USD", "BTC-USD"]);
+    reset();
+    expect(useTradeStore.getState()).toMatchObject({ balances: { USD: STARTING_USD }, orders: [] });
+  });
+});

@@ -3,7 +3,7 @@
 import { type CSSProperties, memo, useLayoutEffect } from "react";
 import type { LadderRow } from "@/lib/book/ladder";
 import { perf } from "@/lib/perf/runtime";
-import { BOOK_LEVELS, type OrderBookState, useOrderBook } from "@/hooks/useOrderBook";
+import { BOOK_LEVELS, type OrderBookState } from "@/hooks/useOrderBook";
 import { useTickerStore } from "@/store/ticker-store";
 import styles from "./OrderBookPanel.module.css";
 
@@ -53,8 +53,11 @@ function slots(rows: readonly LadderRow[], fromEnd: boolean): (LadderRow | undef
   return padded;
 }
 
-export function OrderBookPanel() {
-  const book = useOrderBook();
+/**
+ * Gets the book from its parent (MarketPanels), which owns the one connection and shares it
+ * with the order ticket. memo: typing in the ticket re-renders the parent, not this ladder.
+ */
+export const OrderBookPanel = memo(function OrderBookPanel({ book }: { book: OrderBookState }) {
   const setSource = useTickerStore((s) => s.setSource);
   const [base, quote] = book.productId.split("-");
 
@@ -134,4 +137,4 @@ export function OrderBookPanel() {
       )}
     </section>
   );
-}
+});

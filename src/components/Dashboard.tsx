@@ -6,7 +6,7 @@ import { ConnectionBadge } from "./ConnectionBadge";
 import { ConnectionHelp } from "./ConnectionHelp";
 import { DetailPanel } from "./DetailPanel";
 import { StaleNotice } from "./StaleNotice";
-import { OrderBookPanel } from "./OrderBookPanel";
+import { MarketPanels } from "./MarketPanels";
 import { PerfPanel } from "./PerfPanel";
 import { SourceControls } from "./SourceControls";
 import styles from "./Dashboard.module.css";
@@ -37,7 +37,7 @@ export function Dashboard() {
         <Watchlist />
         <div className={styles.side}>
           <DetailPanel />
-          <OrderBookPanel />
+          <MarketPanels />
         </div>
       </div>
       <footer className={styles.footer}>

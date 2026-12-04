@@ -1,0 +1,315 @@
+.panel {
+  border: 1px solid #1f242b;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pair {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.simTag {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f0b90b;
+  border: 1px solid rgb(240 185 11 / 0.4);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid #2a313a;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.sides button {
+  font: inherit;
+  font-weight: 600;
+  padding: 7px 0;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  cursor: pointer;
+}
+
+.sides .buy[aria-pressed="true"] {
+  background: rgb(22 199 132 / 0.18);
+  color: var(--up);
+}
+
+.sides .sell[aria-pressed="true"] {
+  background: rgb(234 57 67 / 0.18);
+  color: var(--down);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.labelRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.input {
+  font: inherit;
+  font-size: 16px; /* 16px stops iOS from zooming into the field */
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  padding: 8px 10px;
+  color: var(--fg);
+  background: #11151a;
+  border: 1px solid #2a313a;
+  border-radius: 8px;
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--down);
+}
+
+.input:disabled {
+  opacity: 0.5;
+}
+
+.quick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.quick button,
+.secondary {
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg);
+  background: #1a1f26;
+  border: 1px solid #2a313a;
+  border-radius: 6px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.secondary {
+  padding: 6px 12px;
+}
+
+.quick button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.link {
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--fg);
+}
+
+.available {
+  margin: 0;
+  color: var(--muted);
+}
+
+.available strong {
+  color: var(--fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.estimate {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  background: #11151a;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.estimate div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.estimate dt {
+  color: var(--muted);
+}
+
+.estimate dd {
+  margin: 0;
+  text-align: right;
+}
+
+.muted {
+  color: var(--muted);
+  margin: 0;
+}
+
+.waiting {
+  margin: 0;
+  color: #f0b90b;
+}
+
+.error {
+  margin: 0;
+  color: var(--down);
+}
+
+.success {
+  margin: 0;
+  color: var(--up);
+}
+
+.primaryBuy,
+.primarySell {
+  font: inherit;
+  font-weight: 600;
+  padding: 9px 0;
+  border: 0;
+  border-radius: 8px;
+  color: #0b0d10;
+  cursor: pointer;
+}
+
+.primaryBuy {
+  background: var(--up);
+}
+
+.primarySell {
+  background: var(--down);
+  color: #fff;
+}
+
+.primaryBuy:disabled,
+.primarySell:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sides button:focus-visible,
+.quick button:focus-visible,
+.secondary:focus-visible,
+.link:focus-visible,
+.primaryBuy:focus-visible,
+.primarySell:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.review {
+  display: grid;
+  gap: 8px;
+}
+
+.reviewTitle {
+  margin: 0;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.reviewActions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+}
+
+.message {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  color: var(--muted);
+}
+
+.message p {
+  margin: 0;
+}
+
+.history {
+  border-top: 1px solid #1f242b;
+  padding-top: 8px;
+}
+
+.historyHead {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.history li {
+  display: grid;
+  grid-template-columns: 38px 1fr auto auto;
+  gap: 8px;
+}
+
+.history time {
+  color: var(--muted);
+}
+
+.up {
+  color: var(--up);
+  font-weight: 600;
+}
+
+.down {
+  color: var(--down);
+  font-weight: 600;
+}
+
+.footnote {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
