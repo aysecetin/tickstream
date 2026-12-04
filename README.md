@@ -10,8 +10,12 @@
 | Live Coinbase data: watchlist, chart, order book | Selected pair: 24h chart + order book |
 |---|---|
 | ![Live view with watchlist, BTC chart and order book](docs/screenshots/live.jpg) | ![ETH detail panel and order book with depth bars and spread](docs/screenshots/book.jpg) |
-| **Simulator at 1000 msg/s:** 60 FPS, labeled as simulated; chart and book hide | **Connection lost:** prices dimmed, age shown, reconnecting with backoff |
+| **Simulator at 1000 msg/s:** labeled as simulated; chart and book hide | **Connection lost:** prices dimmed, age shown, reconnecting with backoff |
 | ![Simulator at 1000 messages per second](docs/screenshots/simulator.jpg) | ![Stale data notice while reconnecting](docs/screenshots/stale.jpg) |
+
+**Simulated portfolio:** play-money holdings valued at live prices
+
+![Simulated portfolio with ETH and BTC positions and profit and loss](docs/screenshots/portfolio.jpg)
 
 A real-time crypto market view that stays smooth under a firehose of price updates.
 It streams 20 pairs from the Coinbase Exchange WebSocket feed, with a **live order book** and a
@@ -368,8 +372,12 @@ backoff test runs in milliseconds.
 | Canlı Coinbase verisi: izleme listesi, grafik, emir defteri | Seçili parite: 24 saatlik grafik + emir defteri |
 |---|---|
 | ![İzleme listesi, BTC grafiği ve emir defteriyle canlı görünüm](docs/screenshots/live.jpg) | ![Derinlik çubukları ve spread ile ETH detay paneli ve emir defteri](docs/screenshots/book.jpg) |
-| **Simülatör, 1000 mesaj/sn:** 60 FPS, "simüle" diye etiketli; grafik ve defter gizlenir | **Bağlantı koptu:** fiyatlar soluk, verinin yaşı yazıyor, geri çekilmeyle yeniden bağlanıyor |
+| **Simülatör, 1000 mesaj/sn:** "simüle" diye etiketli; grafik ve defter gizlenir | **Bağlantı koptu:** fiyatlar soluk, verinin yaşı yazıyor, geri çekilmeyle yeniden bağlanıyor |
 | ![Saniyede 1000 mesajla simülatör](docs/screenshots/simulator.jpg) | ![Yeniden bağlanırken bayat veri uyarısı](docs/screenshots/stale.jpg) |
+
+**Simüle portföy:** sanal parayla alınanlar canlı fiyatlarla değerlenir
+
+![ETH ve BTC pozisyonları ve kâr/zarar ile simüle portföy](docs/screenshots/portfolio.jpg)
 
 Yoğun bir fiyat akışı altında akıcı kalan, gerçek zamanlı bir kripto piyasa ekranı.
 Coinbase Exchange WebSocket akışından 20 pariteyi izler; seçili parite için **canlı emir defteri** ve
