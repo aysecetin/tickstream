@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { safeLocalStorage } from "@/lib/safe-storage";
 import type { TradeSide } from "@/lib/trade/fill";
 
 /** Every simulated account starts here. Play money, clearly labeled in the UI. */
@@ -37,8 +38,6 @@ interface TradeState {
 
 const initial = (): Pick<TradeState, "balances" | "orders"> => ({ balances: { USD: STARTING_USD }, orders: [] });
 
-const noStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-
 /** Floating-point dust (5e-17 BTC left after selling "all") shows as a tiny non-zero balance. */
 const clean = (n: number) => (Math.abs(n) < 1e-10 ? 0 : n);
 
@@ -75,15 +74,8 @@ export const useTradeStore = create<TradeState>()(
     {
       name: "tickstream-sim-account",
       version: 1,
-      // No storage (tests, server, blocked site data): fall back to memory instead of throwing.
-      storage: createJSONStorage(() => {
-        try {
-          if (typeof window !== "undefined" && window.localStorage) return window.localStorage;
-        } catch {
-          // access itself can throw when site data is blocked
-        }
-        return noStorage;
-      }),
+      // No storage (tests, server, blocked site data): falls back to memory instead of throwing.
+      storage: createJSONStorage(safeLocalStorage),
       partialize: (s) => ({ balances: s.balances, orders: s.orders }),
       skipHydration: true,
     },

@@ -1,7 +1,10 @@
 "use client";
 
+import { useAlertWatcher } from "@/hooks/useAlertWatcher";
 import { useTickSource } from "@/hooks/useTickSource";
 import { useTickerStore } from "@/store/ticker-store";
+import { AlertsPanel } from "./AlertsPanel";
+import { AlertToasts } from "./AlertToasts";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { ConnectionHelp } from "./ConnectionHelp";
 import { DetailPanel } from "./DetailPanel";
@@ -14,6 +17,7 @@ import { Watchlist } from "./Watchlist";
 
 export function Dashboard() {
   useTickSource();
+  useAlertWatcher();
   const lastError = useTickerStore((s) => s.lastError);
   const simulated = useTickerStore((s) => s.source === "simulator");
 
@@ -37,6 +41,7 @@ export function Dashboard() {
         <Watchlist />
         <div className={styles.side}>
           <DetailPanel />
+          <AlertsPanel />
           <MarketPanels />
         </div>
       </div>
@@ -51,6 +56,7 @@ export function Dashboard() {
         </p>
         <p className={styles.copyright} lang="tr">© 2026 Ayşe Çetin. Tüm hakları saklıdır.</p>
       </footer>
+      <AlertToasts />
     </main>
   );
 }

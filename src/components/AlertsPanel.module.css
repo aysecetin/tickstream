@@ -1,0 +1,268 @@
+.panel {
+  border: 1px solid #1f242b;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.count {
+  font-size: 12px;
+  color: #f0b90b;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.sides {
+  display: inline-flex;
+  border: 1px solid #2a313a;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.sides button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 10px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  cursor: pointer;
+}
+
+.sides button[aria-pressed="true"] {
+  background: #1f2630;
+  color: var(--fg);
+}
+
+.input {
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  color: var(--fg);
+  background: #11151a;
+  border: 1px solid #2a313a;
+  border-radius: 8px;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--down);
+}
+
+.add,
+.secondary {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+  background: #1a1f26;
+  border: 1px solid #2a313a;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.hint,
+.error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+}
+
+.hint {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  color: var(--down);
+}
+
+.message {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  color: var(--muted);
+}
+
+.message p {
+  margin: 0;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  border-top: 1px solid #1a1f26;
+}
+
+.list li:first-child {
+  border-top: 0;
+}
+
+.what strong {
+  font-weight: 600;
+}
+
+.status {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+.done .what {
+  color: var(--muted);
+}
+
+.done .status {
+  color: var(--up);
+}
+
+.remove {
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.remove:hover {
+  color: var(--fg);
+}
+
+.empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.link {
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--fg);
+}
+
+.sides button:focus-visible,
+.input:focus-visible,
+.add:focus-visible,
+.secondary:focus-visible,
+.remove:focus-visible,
+.link:focus-visible,
+.toast button:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Toasts: fixed bottom right, clear of a phone's home bar. */
+.toasts {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #161b22;
+  border: 1px solid #2a313a;
+  border-left: 3px solid var(--up);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.4);
+  font-size: 13px;
+}
+
+.toast[data-direction="below"] {
+  border-left-color: var(--down);
+}
+
+.toast div {
+  display: grid;
+  gap: 2px;
+}
+
+.toast span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.toast button {
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}

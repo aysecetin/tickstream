@@ -76,6 +76,11 @@ Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements
 - **Instrument selection:** click a row or use ↑/↓/Home/End; the detail panel and order book follow it.
 - **Live order book** (top 10 per side) with depth bars, spread in bps, and resync on switch/drop/bad data.
   Real data only, hidden while the simulator runs; `?book=0` turns it off for measurements.
+- **Price alerts:** "tell me when BTC goes above / below X" for the selected pair. Alerts for every pair are
+  checked once per frame against live prices only (never simulated ones), straight from a store subscription,
+  so nothing re-renders until one fires. A fired alert shows an on-page notice (and a browser notification if
+  you allow it) and never fires twice. An alert that would fire immediately is refused with an explanation.
+  Saved in the browser.
 - **Simulated trading:** a market order ticket (buy/sell, in USD or coins, 25/50/75%/Max) that walks the
   live order book to estimate the average fill price, price impact in bps and levels used; validates
   amount, balance, minimum size and book depth; asks for confirmation, then fills against a **play-money**
@@ -132,7 +137,7 @@ src/
 │   └── format.ts · list-nav.ts                       (cached Intl formatters, keyboard nav)
 ├── store/      ticker-store                           (Zustand + pure applyTick, stale selector)
 ├── hooks/      useTickSource · useOrderBook · usePriceHistory
-└── components/ Dashboard · Watchlist · DetailPanel · OrderTicket · OrderBookPanel · StaleNotice · …
+└── components/ Dashboard · Watchlist · DetailPanel · AlertsPanel · OrderTicket · OrderBookPanel · …
 ```
 
 ## Design decisions
@@ -297,7 +302,7 @@ the first rate measured after page load; the script now waits an extra 5 s befor
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 183 unit tests (Vitest)
+npm test             # 192 unit tests (Vitest)
 npm run test:live    # opt-in: order book vs. live Coinbase (network)
 npm run typecheck && npm run lint
 npm run build && npm start
@@ -305,7 +310,7 @@ npm run build && npm start
 
 ## Tests
 
-183 tests across 16 files, all pure TypeScript, no browser or network needed:
+192 tests across 18 files, all pure TypeScript, no browser or network needed:
 
 | Area | What's covered |
 |---|---|
@@ -318,6 +323,7 @@ npm run build && npm start
 | `book/*` | sorted levels + binary search, snapshot/update/zero-size delete, randomized model check, `level2_batch` parsing, resync on switch / drop / bad message, ladder |
 | `chart/candles` | candle parsing, live last-point merge, SVG path, HTTP loading/error/empty/abort states |
 | `trade/fill`, `trade-store` | market fill walk (partial last level, impact, incomplete depth), order validation messages, decimal input parsing, balances after buy/sell, no dust after selling all |
+| `alerts`, `alert-store` | refuse alerts that would fire immediately, touching the target counts, only changed pairs checked, a gap past the target still fires, an alert fires once |
 | `StaleNotice`, `list-nav` | 2 s grace period and age, keyboard navigation |
 | `perf/monitor` | per-second rates, avg/p95/max, window reset, memory cap |
 
@@ -424,6 +430,11 @@ Tam yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measuremen
 - **Canlı emir defteri** (her taraf için en iyi 10 seviye): derinlik çubukları, bps cinsinden spread; seçim
   değişince, bağlantı kopunca veya bozuk veride yeniden senkronize olur. Yalnızca gerçek veri, simülatör
   çalışırken gizlenir; `?book=0` ölçümler için kapatır.
+- **Fiyat alarmları:** seçili parite için "BTC X'in üstüne çıkınca / altına inince haber ver". Tüm paritelerin
+  alarmları kare başına bir kez, yalnızca canlı fiyatlarla (simüle fiyatlarla asla) ve doğrudan store aboneliğiyle
+  kontrol edilir; bir alarm tetiklenene kadar hiçbir şey yeniden render edilmez. Tetiklenen alarm sayfada bir
+  bildirim gösterir (izin verirsen tarayıcı bildirimi de) ve bir daha tetiklenmez. Hemen tetiklenecek bir alarm
+  açıklamayla reddedilir. Tarayıcıda saklanır.
 - **Simüle alım-satım:** piyasa emri formu (Al/Sat, USD ya da coin cinsinden, %25/50/75/Max). Canlı emir
   defterinde seviye seviye ilerleyerek ortalama dolum fiyatını, bps cinsinden fiyat etkisini ve kullanılan seviye
   sayısını tahmin eder; tutarı, bakiyeyi, minimum tutarı ve defter derinliğini doğrular; onay ister, sonra
@@ -483,7 +494,7 @@ src/
 │   └── format.ts · list-nav.ts                (biçimleyici, klavye)
 ├── store/      ticker-store                    (Zustand + saf applyTick)
 ├── hooks/      useTickSource · useOrderBook · usePriceHistory
-└── components/ Dashboard · Watchlist · DetailPanel · OrderTicket · OrderBookPanel · StaleNotice · …
+└── components/ Dashboard · Watchlist · DetailPanel · AlertsPanel · OrderTicket · OrderBookPanel · …
 ```
 
 <a id="tr-kararlar"></a>
@@ -647,7 +658,7 @@ maliyeti × katman sayısı baskın çıkar. (FPS'ten çıkarım; henüz bir Per
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 183 birim testi (Vitest)
+npm test             # 192 birim testi (Vitest)
 npm run test:live    # isteğe bağlı: emir defterini canlı Coinbase ile karşılaştırır (ağ gerekir)
 npm run typecheck && npm run lint
 npm run build && npm start
@@ -655,7 +666,7 @@ npm run build && npm start
 
 ### Testler
 
-16 dosyada 183 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
+18 dosyada 192 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
 
 | Alan | Neler kapsanıyor |
 |---|---|
@@ -668,6 +679,7 @@ npm run build && npm start
 | `book/*` | sıralı seviyeler + ikili arama, snapshot/güncelleme/sıfır miktarlı seviyeyi silme, rastgele model kontrolü, `level2_batch` ayrıştırma, seçim değişimi / kopma / bozuk mesajda yeniden senkronizasyon, merdiven |
 | `chart/candles` | mum ayrıştırma, canlı son nokta birleştirme, SVG path, HTTP yükleniyor/hata/boş/iptal durumları |
 | `trade/fill`, `trade-store` | piyasa emri dolum hesabı (son seviyeden kısmi dolum, fiyat etkisi, yetersiz derinlik), doğrulama mesajları, ondalık girişi ayrıştırma, alım/satım sonrası bakiye, "hepsini sat" sonrası kırıntı kalmaması |
+| `alerts`, `alert-store` | hemen tetiklenecek alarmı reddetme, hedefe dokunmanın sayılması, yalnızca değişen paritelerin kontrolü, hedefin ötesine atlayan fiyatın da tetiklemesi, alarmın tek kez tetiklenmesi |
 | `StaleNotice`, `list-nav` | 2 sn bekleme süresi ve veri yaşı, klavye gezinmesi |
 | `perf/monitor` | saniye başına oranlar, ort./p95/maks., pencere sıfırlama, bellek sınırı |
 
