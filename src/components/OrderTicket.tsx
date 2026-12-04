@@ -164,7 +164,7 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
           <div className={styles.field}>
             <div className={styles.labelRow}>
               <label htmlFor={inputId}>
-                {pay ? "Spend" : "Sell"} ({unit === "quote" ? quote : base})
+                {pay ? (unit === "quote" ? "Spend" : "Buy") : "Sell"} ({unit === "quote" ? quote : base})
               </label>
               <button
                 type="button"
