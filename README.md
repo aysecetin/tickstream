@@ -1,5 +1,7 @@
 # Tickstream
 
+[![CI](https://github.com/aysecetin/tickstream/actions/workflows/ci.yml/badge.svg)](https://github.com/aysecetin/tickstream/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 <a id="en"></a>**[EN](#en) | [TR](#tr)**
 
 **Live demo: [tickstream-azure.vercel.app](https://tickstream-azure.vercel.app)**. Try the simulator at
