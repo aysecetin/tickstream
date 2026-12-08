@@ -316,8 +316,10 @@ CPU slowdown via CDP `Emulation.setCPUThrottlingRate`.
 **In CI** (`e2e/perf.spec.ts`), Coinbase is a fake with a BTC book of the real size (34,000 levels,
 ~860 KB), and Playwright's WebSocket mock delivers that frame through the page's main thread, a
 cost real frames don't have. So the test compares both modes in one run instead of using an
-absolute limit. Locally, 3 runs: main thread 66.6–100 ms, Worker 33.3–66.7 ms per switch (medians
-83.4 vs 50–50.1 ms in every run).
+absolute limit: the Worker's median worst frame must be at most 0.8× the main thread's. Locally,
+3 runs: main thread 66.6–100 ms, Worker 33.3–66.7 ms per switch (medians 83.4 vs 50–50.1 ms, ratio
+0.6). On GitHub's runner, 2 runs: main thread 250–350 ms, Worker 150–183 ms (ratio 0.56–0.67).
+An earlier absolute "Worker < 100 ms" limit, set from the M2 numbers, failed there for that reason.
 
 ## Regression check: detail panel + stale-data handling
 

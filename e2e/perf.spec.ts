@@ -66,6 +66,8 @@ test("1000 msg/s stays coalesced, smooth and fast", async ({ page }) => {
  */
 const CPU_SLOWDOWN = 6;
 const DEEP_SWITCHES = 3;
+/** The Worker's median worst frame must be at least 20% below the main thread's (measured: ~40%). */
+const MAX_WORKER_RATIO = 0.8;
 
 async function worstFramesSwitchingToDeepBook(page: Page, path: string): Promise<number[]> {
   await page.goto(path);
@@ -117,10 +119,17 @@ test("the Worker keeps deep order book switches smoother than the main thread (6
   const worker = await worstFramesSwitchingToDeepBook(page, "/");
   expect(await page.evaluate(() => window.__tickstreamBook?.mode)).toBe("worker");
 
-  const summary = { mainThreadWorstFrameMs: mainThread, workerWorstFrameMs: worker };
+  const summary = {
+    mainThreadWorstFrameMs: mainThread,
+    workerWorstFrameMs: worker,
+    ratio: Math.round((median(worker) / median(mainThread)) * 100) / 100,
+  };
   test.info().annotations.push({ type: "perf", description: JSON.stringify(summary) });
   console.log(`deep book switch @ ${CPU_SLOWDOWN}× CPU`, summary);
 
-  expect.soft(median(worker), "median worst frame: Worker vs main thread (ms)").toBeLessThan(median(mainThread));
-  expect.soft(Math.max(...worker), "worst frame with the Worker (ms)").toBeLessThan(100);
+  // A ratio, not a time: GitHub's runners are ~3× slower than the M2 this was tuned on (main thread
+  // 250–350 ms vs 67–100 ms per switch), but the Worker saves about 40% on both. An absolute
+  // "< 100 ms" limit, set from M2 numbers, failed there while the Worker was clearly better.
+  const ratio = median(worker) / median(mainThread);
+  expect.soft(ratio, "median worst frame, Worker ÷ main thread").toBeLessThan(MAX_WORKER_RATIO);
 });
