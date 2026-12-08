@@ -114,3 +114,14 @@ test("the Drop connection button reconnects on its own", async ({ page }) => {
   await expect(connectionBadge(page)).toHaveText(/Live/, { timeout: 10_000 });
   await expect(page.getByText(/Prices paused/)).toBeHidden();
 });
+
+test("the order book is built in a Worker, with a main-thread fallback (?bookWorker=0)", async ({ page }) => {
+  await expect(orderBookStatus(page)).toHaveText("Live");
+  expect(await page.evaluate(() => window.__tickstreamBook?.mode)).toBe("worker");
+  await expect(page.getByRole("region", { name: /Order book/ })).toContainText("40 price levels held");
+
+  await page.goto("/?bookWorker=0");
+  await expect(orderBookStatus(page)).toHaveText("Live");
+  expect(await page.evaluate(() => window.__tickstreamBook?.mode)).toBe("main");
+  await expect(page.getByRole("region", { name: /Order book/ })).toContainText("40 price levels held");
+});

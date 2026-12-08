@@ -70,9 +70,11 @@ of ~33–53: more frames means more flushes and more row renders. That's the cos
 **20,000** row renders/s vs **676** (30× less). FPS alone hides that cost; see
 [post-mortem](#post-mortem).
 
-**Order book** (live Coinbase, Brave, M2): about +30 ms/s of main thread at 1×, FPS unchanged. Switching
-to BTC (~890 KB snapshot, ~34,000 levels) parses + builds in 14–24 ms at 1× (no dropped frame) and
-41–58 ms at 6× (one 66–83 ms frame per click), so parsing stays on the main thread for now.
+**Order book** (live Coinbase, M2): the book is built in a **Web Worker**. Switching to BTC (~1 MB snapshot,
+~34,000 levels) at 6× CPU used to stall one 50–83 ms frame per click; with the Worker the worst frame is
+**17–33 ms** (mostly no dropped frame), and the main-thread cost of the book while BTC streams fell from
+45–57 to **11–15 ms/s** ([decision 8](#8-order-book-sorted-arrays-level2_batch-skip-invisible-changes),
+[measurements](docs/measurements.md#web-worker-before--after)).
 
 Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements.md).
 
@@ -124,8 +126,12 @@ flowchart TD
     BUF["TickBuffer<br/>Map: coin → latest<br/>coalesce"] -- "rAF: ≤ 1 flush / frame" --> STORE["Zustand store<br/>applyTicks (one set)"]
     STORE -- "s.rows[id]" --> ROW["Row × 20<br/>memo + per-row selector"]
     ROW --> DOM[(DOM)]
-    STORE -- selectedProductId --> BF["BookFeed<br/>level2_batch + heartbeat<br/>own socket"]
-    BF --> OB["OrderBook<br/>sorted arrays · binary search"] -- "rAF, only if visible top changed" --> OBP["OrderBookPanel"]
+    STORE -- selectedProductId --> SOCK["Book socket (main thread)<br/>level2_batch + heartbeat"]
+    SOCK -- "raw frames" --> BF
+    subgraph Worker["Web Worker"]
+        BF["BookFeed<br/>on a proxy socket"] --> OB["OrderBook<br/>sorted arrays · binary search"]
+    end
+    OB -- "≤ 1 state / 16 ms<br/>ladder + Float64Arrays (transferred)" --> OBP["OrderBookPanel<br/>rAF, only if visible top changed"]
     REST["Coinbase REST<br/>5-min candles"] --> DP["DetailPanel<br/>SVG line"]
     STORE -- "live price → last point" --> DP
 ```
@@ -142,7 +148,7 @@ flowchart TD
 src/
 ├── lib/
 │   ├── feed/   types · parse · coinbase · simulator · tick-buffer · products · source
-│   ├── book/   sorted-levels · order-book · parse-book · book-feed · ladder
+│   ├── book/   sorted-levels · order-book · parse-book · book-feed · ladder · book.worker · book-client
 │   ├── chart/  candles (REST load, parse, live merge, SVG path)
 │   ├── net/    backoff · reconnecting-socket          (no React, no Coinbase knowledge)
 │   ├── perf/   monitor (pure counters) · runtime (rAF / paint hooks)
@@ -228,8 +234,18 @@ Each side is a sorted array of all levels (~34,000 for BTC), updated with binary
   not on every update.
 - **Resync:** a product switch, a reconnect or a malformed message discards the book and waits for a
   fresh snapshot instead of patching a book that may be wrong.
-- **Cost:** a 890 KB BTC snapshot is parsed on the main thread: 14–24 ms at 1×, one 66–83 ms frame
-  at 6× ([measurements](docs/measurements.md#order-book)). A Web Worker was considered and deferred.
+- **Web Worker:** parsing a ~1 MB BTC snapshot took 40–45 ms of main thread at 6× CPU, one 50–83 ms
+  frame per switch. The book now lives in a Worker that parses, builds, applies updates and formats the
+  ladder; it posts at most one state per 16 ms: the visible ladder plus the best 1,000 levels per side
+  (for the order ticket) as `Float64Array`s, *transferred*, not copied. The **socket stays on the main
+  thread** and forwards raw frames: Playwright's WebSocket routing can't see sockets opened inside a
+  Worker, so the end-to-end tests could no longer fake Coinbase. The Worker runs the unchanged
+  `BookFeed` on a proxy socket, so the reconnect logic and its tests didn't change.
+- **Result (live, 6×):** worst frame on a BTC switch 50–83 → **17–33 ms**; book main-thread cost while
+  streaming 45–57 → **11–15 ms/s** ([measurements](docs/measurements.md#web-worker-before--after)).
+- **Cost:** a ~1 MB string copy per snapshot into the Worker, a second thread, and a fallback path:
+  if the Worker can't start, the book is built on the main thread as before (`?bookWorker=0` forces it,
+  for measurements).
 
 ### 9. Say when data isn't live
 - **Stale = connection-level**, not per pair: a quiet pair with no trades for a minute still shows its
@@ -314,17 +330,17 @@ the first rate measured after page load; the script now waits an extra 5 s befor
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 201 unit tests (Vitest)
+npm test             # 215 unit tests (Vitest)
 npm run test:live    # opt-in: order book vs. live Coinbase (network)
 npx playwright install chromium   # once
-npm run test:e2e     # 8 end-to-end + performance tests (Playwright, production build)
+npm run test:e2e     # 10 end-to-end + performance tests (Playwright, production build)
 npm run typecheck && npm run lint
 npm run build && npm start
 ```
 
 ## Tests
 
-201 tests across 19 files, all pure TypeScript, no browser or network needed:
+215 tests across 20 files, all pure TypeScript, no browser or network needed:
 
 | Area | What's covered |
 |---|---|
@@ -347,15 +363,16 @@ backoff test runs in milliseconds.
 
 ### End-to-end and performance tests
 
-`npm run test:e2e` runs 8 Playwright tests in Chromium against a **production build**. Coinbase is
+`npm run test:e2e` runs 10 Playwright tests in Chromium against a **production build**. Coinbase is
 replaced by a local fake ([`e2e/fake-coinbase.ts`](e2e/fake-coinbase.ts)) that speaks its WebSocket
 protocol (ticker, `level2_batch` snapshot, heartbeat) and serves REST candles, so the tests are
 deterministic and need no network. A test can drop every socket or refuse new ones.
 
 | Test | What it checks |
 |---|---|
-| Flows | live prices in all 20 rows; selecting a pair (click and ↓) moves the detail panel and the book; a simulated buy fills against the book, lands in the portfolio and survives a reload; an order above the balance is refused; the simulator is labeled and turns off the book and trading; an outage dims prices, shows the stale notice, pauses trading and recovers; **Drop connection** reconnects |
+| Flows | live prices in all 20 rows; selecting a pair (click and ↓) moves the detail panel and the book; a simulated buy fills against the book, lands in the portfolio and survives a reload; an order above the balance is refused; the simulator is labeled and turns off the book and trading; an outage dims prices, shows the stale notice, pauses trading and recovers; **Drop connection** reconnects; the book is built in the Worker (and on the main thread with `?bookWorker=0`) |
 | Performance guard | simulator at 1000 msg/s (book off), read from `window.__tickstreamPerf` like [`scripts/measure.js`](scripts/measure.js): **row renders per message < 1** and **> 900 msg/s processed** (structural, hold on any machine), plus FPS > 30 and p95 latency < 100 ms to catch a collapse |
+| Deep book switch | a fake BTC book the size of the real one (34,000 levels, ~860 KB) at 6× CPU, switched to 3 times with the Worker and 3 times on the main thread in the same run: the Worker's median worst frame must be lower (≈ 50 vs 83 ms). Compared, not absolute: Playwright's mock delivers the 860 KB frame on the page's main thread, a cost real Coinbase frames don't have |
 
 The guard was checked by breaking it on purpose: making each row subscribe to the whole `rows`
 map pushed renders per message from 0.66 to 1.2 and failed the test.
@@ -371,11 +388,12 @@ is kept as an artifact for 7 days.
 - **Coinbase latency** is measured from `onmessage`; network and browser-internal queueing aren't visible.
   The before/after comparison therefore uses the simulator.
 - **20 rows** don't need virtualization; thousands would (render only visible rows).
-- At much higher rates, **parsing could move to a Web Worker** so the main thread only renders. The order
-  book snapshot is the first candidate: at 6× CPU a BTC switch costs one 66–83 ms frame.
+- **Ticker parsing** still runs on the main thread (it's small, and coalescing keeps it cheap); the order
+  book moved to a Web Worker ([decision 8](#8-order-book-sorted-arrays-level2_batch-skip-invisible-changes)).
+- **CPU throttling in DevTools/CDP slows the page's main thread only**, so the Worker's own times in the
+  6× measurements are at full speed. On a real slow phone the Worker is slower too, but off the main thread.
 - Coinbase's `heartbeat` channel (already used by the order book socket) could replace the watchlist's
   generic 10 s watchdog with a tighter liveness signal.
-- **Order book snapshot parsing** stays on the main thread; see decision 8 for the numbers.
 - **Two sockets** (ticker + order book) keep the parts independent; one shared socket would halve
   connections at the cost of coupling.
 
@@ -455,9 +473,11 @@ daha çok güncelleme ve daha çok satır render demek. Akışa yetişmenin bede
 naif sürüm ana iş parçacığında **137 ms/sn** harcar, optimize sürüm **23 ms/sn** (6× daha az); satır render
 **20.000/sn**'ye karşı **676/sn** (30× daha az). FPS tek başına bu maliyeti gizler; bkz. [dersler](#tr-dersler).
 
-**Emir defteri** (canlı Coinbase, Brave, M2): 1×'te ana iş parçacığına yaklaşık +30 ms/sn ekler, FPS değişmez.
-BTC'ye geçiş (~890 KB snapshot, ~34.000 seviye) 1×'te 14–24 ms'de ayrıştırılıp kurulur (kare kaybı yok),
-6×'te 41–58 ms (tıklama başına bir kez 66–83 ms'lik kare); bu yüzden ayrıştırma şimdilik ana iş parçacığında kalıyor.
+**Emir defteri** (canlı Coinbase, M2): defter bir **Web Worker**'da kurulur. 6× CPU'da BTC'ye geçiş (~1 MB snapshot,
+~34.000 seviye) eskiden tıklama başına bir kez 50–83 ms'lik kare kaybettiriyordu; Worker ile en kötü kare **17–33 ms**
+(çoğunlukla hiç kare kaybı yok), BTC akarken defterin ana iş parçacığı maliyeti 45–57'den **11–15 ms/sn**'ye düştü
+([karar 8](#8-emir-defteri-sıralı-diziler-level2_batch-görünmeyen-değişiklikleri-atla),
+[ölçümler](docs/measurements.md#web-worker-before--after)).
 
 Tam yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measurements.md) (İngilizce).
 
@@ -511,8 +531,12 @@ flowchart TD
     BUF["TickBuffer<br/>Map: parite → en son<br/>birleştirme"] -- "rAF: kare başına ≤ 1 aktarım" --> STORE["Zustand store<br/>applyTicks (tek set)"]
     STORE -- "s.rows[id]" --> ROW["Row × 20<br/>memo + satır bazlı seçici"]
     ROW --> DOM[(DOM)]
-    STORE -- selectedProductId --> BF["BookFeed<br/>level2_batch + heartbeat<br/>ayrı soket"]
-    BF --> OB["OrderBook<br/>sıralı diziler · ikili arama"] -- "rAF, yalnızca görünen kısım değişince" --> OBP["OrderBookPanel"]
+    STORE -- selectedProductId --> SOCK["Defter soketi (ana iş parçacığı)<br/>level2_batch + heartbeat"]
+    SOCK -- "ham mesajlar" --> BF
+    subgraph Worker["Web Worker"]
+        BF["BookFeed<br/>vekil soket üzerinde"] --> OB["OrderBook<br/>sıralı diziler · ikili arama"]
+    end
+    OB -- "16 ms'de ≤ 1 durum<br/>merdiven + Float64Array (aktarılır)" --> OBP["OrderBookPanel<br/>rAF, yalnızca görünen kısım değişince"]
     REST["Coinbase REST<br/>5 dakikalık mumlar"] --> DP["DetailPanel<br/>SVG çizgi"]
     STORE -- "canlı fiyat → son nokta" --> DP
 ```
@@ -532,7 +556,7 @@ flowchart TD
 src/
 ├── lib/
 │   ├── feed/   types · parse · coinbase · simulator · tick-buffer · products · source
-│   ├── book/   sorted-levels · order-book · parse-book · book-feed · ladder
+│   ├── book/   sorted-levels · order-book · parse-book · book-feed · ladder · book.worker · book-client
 │   ├── chart/  candles (REST, ayrıştırma, canlı nokta, SVG)
 │   ├── net/    backoff · reconnecting-socket   (React'siz, Coinbase'siz)
 │   ├── perf/   monitor (saf sayaçlar) · runtime (rAF kancaları)
@@ -620,8 +644,17 @@ Her taraf tüm seviyelerin (BTC için ~34.000) sıralı bir dizisidir ve ikili a
 - **Render atlama:** panel her güncellemede değil, yalnızca *görünen* merdivenin imzası değiştiğinde rAF içinde çizilir.
 - **Yeniden senkronizasyon:** parite değişimi, yeniden bağlanma veya bozuk bir mesaj defteri atar ve yanlış olabilecek
   bir defteri yamamak yerine taze bir snapshot bekler.
-- **Bedeli:** 890 KB'lık BTC snapshot'ı ana iş parçacığında ayrıştırılır: 1×'te 14–24 ms, 6×'te bir kez 66–83 ms'lik
-  kare ([ölçümler](docs/measurements.md#order-book)). Web Worker düşünüldü ve ertelendi.
+- **Web Worker:** ~1 MB'lık BTC snapshot'ını ayrıştırmak 6× CPU'da ana iş parçacığında 40–45 ms sürüyor, her geçişte bir kez
+  50–83 ms'lik kare kaybettiriyordu. Defter artık bir Worker'da: ayrıştırma, kurma, güncellemeleri uygulama ve merdiveni
+  biçimlendirme orada. Worker 16 ms'de en fazla bir durum gönderir: görünen merdiven ve emir formu için taraf başına en iyi
+  1.000 seviye, kopyalanmadan *aktarılan* `Float64Array`'ler olarak. **Soket ana iş parçacığında kalır** ve ham mesajları
+  iletir: Playwright'ın WebSocket yönlendirmesi Worker içinde açılan soketleri göremiyor, uçtan uca testler Coinbase'i
+  taklit edemezdi. Worker değişmemiş `BookFeed`'i bir vekil soket üzerinde çalıştırır; yeniden bağlanma mantığı ve
+  testleri olduğu gibi kaldı.
+- **Sonuç (canlı, 6×):** BTC'ye geçişte en kötü kare 50–83 → **17–33 ms**; akış sırasında defterin ana iş parçacığı maliyeti
+  45–57 → **11–15 ms/sn** ([ölçümler](docs/measurements.md#web-worker-before--after)).
+- **Bedeli:** snapshot başına Worker'a ~1 MB'lık bir metin kopyası, ikinci bir iş parçacığı ve bir yedek yol: Worker
+  başlatılamazsa defter eskisi gibi ana iş parçacığında kurulur (ölçümler için `?bookWorker=0` bunu zorlar).
 
 #### 9. Veri canlı değilse söyle
 - **Bayatlık bağlantı düzeyindedir**, parite başına değil: bir dakikadır işlem görmeyen sessiz bir parite hâlâ en son
@@ -703,17 +736,17 @@ maliyeti × katman sayısı baskın çıkar. (FPS'ten çıkarım; henüz bir Per
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 201 birim testi (Vitest)
+npm test             # 215 birim testi (Vitest)
 npm run test:live    # isteğe bağlı: emir defterini canlı Coinbase ile karşılaştırır (ağ gerekir)
 npx playwright install chromium   # bir kez
-npm run test:e2e     # 8 uçtan uca + performans testi (Playwright, üretim derlemesi)
+npm run test:e2e     # 10 uçtan uca + performans testi (Playwright, üretim derlemesi)
 npm run typecheck && npm run lint
 npm run build && npm start
 ```
 
 ### Testler
 
-19 dosyada 201 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
+20 dosyada 215 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
 
 | Alan | Neler kapsanıyor |
 |---|---|
@@ -736,15 +769,16 @@ bir geri çekilme testi milisaniyeler içinde çalışır.
 
 #### Uçtan uca ve performans testleri
 
-`npm run test:e2e`, Chromium'da bir **üretim derlemesine** karşı 8 Playwright testi çalıştırır. Coinbase'in
+`npm run test:e2e`, Chromium'da bir **üretim derlemesine** karşı 10 Playwright testi çalıştırır. Coinbase'in
 yerine, onun WebSocket protokolünü (ticker, `level2_batch` snapshot, heartbeat) konuşan ve REST mumlarını
 sunan yerel bir taklit kullanılır ([`e2e/fake-coinbase.ts`](e2e/fake-coinbase.ts)). Böylece testler
 deterministiktir ve ağ gerekmez. Bir test tüm soketleri koparabilir ya da yeni bağlantıları reddedebilir.
 
 | Test | Neyi kontrol ediyor |
 |---|---|
-| Akışlar | 20 satırın hepsinde canlı fiyat; parite seçimi (tıklama ve ↓) detay panelini ve defteri taşır; simüle alım defterden dolar, portföye düşer ve sayfa yenilenince kalır; bakiyeyi aşan emir reddedilir; simülatör etiketlidir, defteri ve alım-satımı kapatır; kesintide fiyatlar soluklaşır, bayat veri uyarısı çıkar, alım-satım durur ve sonra toparlanır; **Drop connection** yeniden bağlanır |
+| Akışlar | 20 satırın hepsinde canlı fiyat; parite seçimi (tıklama ve ↓) detay panelini ve defteri taşır; simüle alım defterden dolar, portföye düşer ve sayfa yenilenince kalır; bakiyeyi aşan emir reddedilir; simülatör etiketlidir, defteri ve alım-satımı kapatır; kesintide fiyatlar soluklaşır, bayat veri uyarısı çıkar, alım-satım durur ve sonra toparlanır; **Drop connection** yeniden bağlanır; defter Worker'da kurulur (`?bookWorker=0` ile ana iş parçacığında) |
 | Performans eşiği | 1000 mesaj/sn'de simülatör (defter kapalı), [`scripts/measure.js`](scripts/measure.js) gibi `window.__tickstreamPerf`'ten okunur: **mesaj başına satır render < 1** ve **> 900 mesaj/sn işlenir** (yapısal, her makinede geçerli); ayrıca çöküşü yakalamak için FPS > 30 ve p95 gecikme < 100 ms |
+| Derin defter geçişi | gerçeği büyüklüğünde sahte bir BTC defteri (34.000 seviye, ~860 KB), 6× CPU'da, aynı çalıştırmada 3 kez Worker ile, 3 kez ana iş parçacığında: Worker'ın ortanca en kötü karesi daha düşük olmalı (≈ 50'ye karşı 83 ms). Mutlak değil karşılaştırmalı: Playwright'ın taklidi 860 KB'lık mesajı sayfanın ana iş parçacığında teslim ediyor, gerçek Coinbase mesajlarında olmayan bir maliyet |
 
 Eşik bilerek bozularak denendi: her satırı tüm `rows` haritasına abone yapmak, mesaj başına render'ı
 0,66'dan 1,2'ye çıkardı ve test kırıldı.
@@ -762,11 +796,12 @@ birim testleri ve derlemeyi çalıştırır, ardından Playwright testlerini bu 
 - **Coinbase gecikmesi** `onmessage`'dan ölçülüyor; ağ ve tarayıcı içi kuyruk beklemesi görünmüyor.
   Bu yüzden önce/sonra karşılaştırması simülatörle yapılıyor.
 - **20 satır** sanallaştırma gerektirmez; binlerce satır gerektirirdi (yalnızca görünen satırları render etmek).
-- Çok daha yüksek hızlarda **ayrıştırma bir Web Worker'a taşınabilir**, böylece ana iş parçacığı yalnızca çizer. İlk aday
-  emir defteri snapshot'ı: 6× CPU'da BTC'ye geçiş bir kez 66–83 ms'lik kareye mal oluyor.
+- **Ticker ayrıştırması** hâlâ ana iş parçacığında (küçük, ve birleştirme onu ucuz tutuyor); emir defteri bir Web Worker'a
+  taşındı ([karar 8](#8-emir-defteri-sıralı-diziler-level2_batch-görünmeyen-değişiklikleri-atla)).
+- **DevTools/CDP'nin CPU yavaşlatması yalnızca sayfanın ana iş parçacığını yavaşlatır**; 6× ölçümlerinde Worker'ın kendi
+  süreleri tam hızdadır. Gerçek yavaş bir telefonda Worker da yavaşlar, ama ana iş parçacığının dışında.
 - Coinbase'in `heartbeat` kanalı (emir defteri soketi zaten kullanıyor), izleme listesinin genel 10 sn'lik bekçisinin
   yerine daha sıkı bir canlılık sinyali olabilir.
-- **Emir defteri snapshot ayrıştırması** ana iş parçacığında kalıyor; sayılar için karar 8'e bakın.
 - **İki soket** (ticker + emir defteri) parçaları bağımsız tutar; tek ortak soket bağlantı sayısını yarıya indirir,
   ama parçaları birbirine bağlar.
 

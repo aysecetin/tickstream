@@ -276,7 +276,9 @@ is also driven by the burstier traffic); frame rate is unaffected at 1× and sta
 An earlier run in the built-in browser (Chromium 156, 1×) gave 10–17.5 ms parse + build and
 17.5–50 ms worst frames; that pane was later throttled, so it's not in the table.
 
-### Decision: no Web Worker (for now)
+### Decision at the time: no Web Worker
+
+*Superseded: the book moved to a Web Worker, see [Web Worker: before / after](#web-worker-before--after).*
 
 The plan was to move snapshot parsing to a Web Worker if switches pushed the worst frame
 clearly past 50 ms. At 1× they don't drop a single frame. At 6× a BTC switch causes one
@@ -285,6 +287,37 @@ for responding to user input, and it happens only on an explicit user action, no
 streaming. A worker would also have to send ~34,000 levels back, so the saving is less than the
 parse time unless the levels are transferred as typed arrays. Not worth the complexity yet;
 revisit if a lower-end device shows switches past 100 ms.
+
+## Web Worker: before / after
+
+The order book now lives in a Web Worker (README, decision 8); `?bookWorker=0` builds it on the
+main thread, as before. Production build, Playwright's Chromium (headless) on the MacBook Air M2,
+**live Coinbase data** (BTC snapshot ~1.0 MB this time), main thread and Worker measured
+alternately, 2 rounds each. Per round: 3 s warm-up, then 6 switches ETH ↔ BTC with the same
+worst-`requestAnimationFrame`-gap-within-1.5 s method as above, then 5 one-second snapshots on BTC.
+CPU slowdown via CDP `Emulation.setCPUThrottlingRate`.
+
+| | Worst frame, switch to BTC | Snapshot parse + build | Book main-thread cost on BTC |
+|---|---:|---:|---:|
+| 6×, main thread | 50–83 ms | 40–45 ms (main thread) | 45–57 ms/s |
+| **6×, Worker** | **17–33 ms** | 6–25 ms (Worker) | **11–15 ms/s** |
+| 1×, main thread | 17–33 ms | 10–16 ms (main thread) | 23–35 ms/s |
+| **1×, Worker** | **17 ms** | 10–21 ms (Worker) | **12–13 ms/s** |
+
+- At 6×, 4 of 6 Worker switches to BTC took a single frame (17 ms); none of the 6 main-thread ones did.
+- "Main-thread cost" is the performance panel's `busyMsPerSec` (ticker + book). With the Worker, the
+  book's share is only forwarding socket frames.
+- **CDP throttling slows the page's main thread only**: the Worker's 6–25 ms at "6×" is at full
+  speed (the 25 ms was a first, unwarmed run). A real slow phone would slow the Worker as well, but
+  that time is off the main thread, so frames aren't affected by it.
+- The first switch to ETH after page load was 33–100 ms in **both** modes: first-use cost of the
+  ETH detail chart, unrelated to the book.
+
+**In CI** (`e2e/perf.spec.ts`), Coinbase is a fake with a BTC book of the real size (34,000 levels,
+~860 KB), and Playwright's WebSocket mock delivers that frame through the page's main thread, a
+cost real frames don't have. So the test compares both modes in one run instead of using an
+absolute limit. Locally, 3 runs: main thread 66.6–100 ms, Worker 33.3–66.7 ms per switch (medians
+83.4 vs 50–50.1 ms in every run).
 
 ## Regression check: detail panel + stale-data handling
 
