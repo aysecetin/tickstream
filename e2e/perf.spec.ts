@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import type { PerfSnapshot } from "../src/lib/perf/monitor";
 import { installFakeCoinbase } from "./fake-coinbase";
 
@@ -52,4 +52,75 @@ test("1000 msg/s stays coalesced, smooth and fast", async ({ page }) => {
   expect.soft(summary.msgPerSec, "messages processed per second").toBeGreaterThan(RATE * 0.9);
   expect.soft(summary.fps, "frames per second").toBeGreaterThan(30);
   expect.soft(summary.latencyP95Ms, "p95 latency (ms)").toBeLessThan(100);
+});
+
+/**
+ * Switching to a deep book (≈ the real BTC-USD book: 34,000 levels, ~860 KB snapshot) on a 6×
+ * slowed CPU, where the main-thread build stalled one 66–83 ms frame per switch.
+ *
+ * The book is built in a Worker; `?bookWorker=0` builds it on the main thread. Both are
+ * measured in the same run and compared, because Playwright's WebSocket mock delivers the
+ * 860 KB frame through the page's own main thread: that cost is in both numbers (real
+ * Coinbase frames don't pay it), so only the difference is the book's. Live Coinbase numbers
+ * are in docs/measurements.md.
+ */
+const CPU_SLOWDOWN = 6;
+const DEEP_SWITCHES = 3;
+
+async function worstFramesSwitchingToDeepBook(page: Page, path: string): Promise<number[]> {
+  await page.goto(path);
+  const bookStatus = page.getByRole("region", { name: /Order book/ }).getByRole("status");
+  await expect(bookStatus).toHaveText("Live", { timeout: 20_000 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
+  await page.waitForTimeout(2_000);
+
+  const deep: number[] = [];
+  for (let i = 0; i < DEEP_SWITCHES * 2; i++) {
+    const target = i % 2 === 0 ? "ETH-USD" : "BTC-USD";
+    // A frame-gap recorder from just before the click until the new book has been live 1.5 s.
+    await page.evaluate(() => {
+      const w = window as unknown as { __worstFrame: number; __recording: boolean };
+      w.__worstFrame = 0;
+      w.__recording = true;
+      let last = performance.now();
+      const loop = (t: number) => {
+        w.__worstFrame = Math.max(w.__worstFrame, t - last);
+        last = t;
+        if (w.__recording) requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    });
+    await page.locator(`button[data-product-id="${target}"]`).click();
+    await expect(page.getByRole("heading", { name: new RegExp(`Order book ${target.replace("-", "/")}`) })).toBeVisible();
+    await expect(bookStatus).toHaveText("Live", { timeout: 20_000 });
+    await page.waitForTimeout(1_500);
+    const worst = await page.evaluate(() => {
+      const w = window as unknown as { __worstFrame: number; __recording: boolean };
+      w.__recording = false;
+      return w.__worstFrame;
+    });
+    if (target === "BTC-USD") deep.push(Math.round(worst * 10) / 10);
+  }
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  return deep;
+}
+
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? NaN;
+
+test("the Worker keeps deep order book switches smoother than the main thread (6× CPU)", async ({ page }) => {
+  test.setTimeout(150_000);
+  await installFakeCoinbase(page, { deepBooks: ["BTC-USD"] });
+
+  const mainThread = await worstFramesSwitchingToDeepBook(page, "/?bookWorker=0");
+  expect(await page.evaluate(() => window.__tickstreamBook?.mode)).toBe("main");
+  const worker = await worstFramesSwitchingToDeepBook(page, "/");
+  expect(await page.evaluate(() => window.__tickstreamBook?.mode)).toBe("worker");
+
+  const summary = { mainThreadWorstFrameMs: mainThread, workerWorstFrameMs: worker };
+  test.info().annotations.push({ type: "perf", description: JSON.stringify(summary) });
+  console.log(`deep book switch @ ${CPU_SLOWDOWN}× CPU`, summary);
+
+  expect.soft(median(worker), "median worst frame: Worker vs main thread (ms)").toBeLessThan(median(mainThread));
+  expect.soft(Math.max(...worker), "worst frame with the Worker (ms)").toBeLessThan(100);
 });

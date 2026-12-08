@@ -24,17 +24,38 @@ const priceOf = (productId: string) => PRICES[productId] ?? 10;
 const TICK_INTERVAL_MS = 100;
 const HEARTBEAT_INTERVAL_MS = 1_000;
 
-/** 20 levels a side around the reference price, 1 coin each, one tick (0.05%) apart. */
-export function bookSnapshot(productId: string) {
+/** Levels per side in a deep book: about the size of the real BTC-USD book (~34,000 levels, ~890 KB). */
+export const DEEP_LEVELS_PER_SIDE = 17_000;
+
+/**
+ * Default: 20 levels a side around the reference price, 1 coin each, 0.05% apart.
+ * Deep: DEEP_LEVELS_PER_SIDE levels a side, one cent apart, with realistic odd sizes, so the
+ * snapshot costs what a real BTC switch costs to send, parse and build.
+ */
+export function bookSnapshot(productId: string, deep = false) {
   const mid = priceOf(productId);
-  const step = mid * 0.0005;
-  const level = (price: number) => [price.toFixed(2), "1"];
+  if (!deep) {
+    const step = mid * 0.0005;
+    const level = (price: number) => [price.toFixed(2), "1"];
+    return {
+      type: "snapshot",
+      product_id: productId,
+      bids: Array.from({ length: 20 }, (_, i) => level(mid - step * (i + 1))),
+      asks: Array.from({ length: 20 }, (_, i) => level(mid + step * (i + 1))),
+    };
+  }
+  const size = (i: number) => (((i * 7919) % 100_000) / 1e6 + 0.0001).toFixed(8);
   return {
     type: "snapshot",
     product_id: productId,
-    bids: Array.from({ length: 20 }, (_, i) => level(mid - step * (i + 1))),
-    asks: Array.from({ length: 20 }, (_, i) => level(mid + step * (i + 1))),
+    bids: Array.from({ length: DEEP_LEVELS_PER_SIDE }, (_, i) => [(mid - 0.01 * (i + 1)).toFixed(2), size(i)]),
+    asks: Array.from({ length: DEEP_LEVELS_PER_SIDE }, (_, i) => [(mid + 0.01 * (i + 1)).toFixed(2), size(i + 1)]),
   };
+}
+
+export interface FakeCoinbaseOptions {
+  /** Pairs whose order book snapshot is deep (see bookSnapshot). */
+  deepBooks?: readonly string[];
 }
 
 function ticker(productId: string, seq: number) {
@@ -60,7 +81,8 @@ export interface FakeCoinbase {
   openCount(): number;
 }
 
-export async function installFakeCoinbase(page: Page): Promise<FakeCoinbase> {
+export async function installFakeCoinbase(page: Page, options: FakeCoinbaseOptions = {}): Promise<FakeCoinbase> {
+  const deep = new Set(options.deepBooks ?? []);
   const open = new Set<WebSocketRoute>();
   let accepting = true;
 
@@ -122,7 +144,7 @@ export async function installFakeCoinbase(page: Page): Promise<FakeCoinbase> {
         }),
       );
       if (isBook) {
-        for (const id of msg.product_ids) ws.send(JSON.stringify(bookSnapshot(id)));
+        for (const id of msg.product_ids) ws.send(JSON.stringify(bookSnapshot(id, deep.has(id))));
       }
     });
   });

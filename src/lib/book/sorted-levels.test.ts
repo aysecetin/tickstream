@@ -101,6 +101,24 @@ describe("SortedLevels: top", () => {
   });
 });
 
+describe("SortedLevels: topArrays", () => {
+  it("returns the best n prices and sizes in order, as typed arrays", () => {
+    const asks = new SortedLevels("asc");
+    asks.load([["101", "2"], ["102", "0.5"], ["103", "1"]]);
+    const { prices, sizes } = asks.topArrays(2);
+    expect(prices).toBeInstanceOf(Float64Array);
+    expect([...prices]).toEqual([101, 102]);
+    expect([...sizes]).toEqual([2, 0.5]);
+  });
+
+  it("is shorter when the side holds fewer levels, empty when empty", () => {
+    const bids = new SortedLevels("desc");
+    bids.load([["99", "1"], ["100", "3"]]);
+    expect([...bids.topArrays(5).prices]).toEqual([100, 99]);
+    expect(new SortedLevels("asc").topArrays(5).prices.length).toBe(0);
+  });
+});
+
 describe("SortedLevels: randomized comparison against a reference model", () => {
   /**
    * The reference model is obviously correct (a Map, sorted from scratch every time) but slow.

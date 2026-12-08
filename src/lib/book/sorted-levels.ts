@@ -125,6 +125,22 @@ export class SortedLevels {
     return this.levels.slice(0, n).map((l) => ({ ...l }));
   }
 
+  /**
+   * Prices and sizes of the best `n` levels as two typed arrays. No objects are allocated per
+   * level, and the arrays can be transferred from a Worker without copying.
+   */
+  topArrays(n: number): { prices: Float64Array; sizes: Float64Array } {
+    const count = Math.min(n, this.levels.length);
+    const prices = new Float64Array(count);
+    const sizes = new Float64Array(count);
+    for (let i = 0; i < count; i++) {
+      const level = this.levels[i] as Level;
+      prices[i] = level.price;
+      sizes[i] = level.size;
+    }
+    return { prices, sizes };
+  }
+
   clear(): void {
     this.levels = [];
   }
