@@ -1,0 +1,142 @@
+import type { Page, WebSocketRoute } from "@playwright/test";
+
+/**
+ * A stand-in for Coinbase's public endpoints, so end-to-end tests are deterministic and never
+ * touch the network: the WebSocket feed (ticker + level2_batch + heartbeat) and REST candles.
+ *
+ * It speaks just enough of the protocol for the app: it answers `subscribe` messages, streams
+ * ticker messages for every subscribed pair, sends a fixed order book snapshot, and lets a test
+ * cut the connection or refuse new ones to exercise reconnect and stale-data handling.
+ */
+
+const WS_URL = "wss://ws-feed.exchange.coinbase.com";
+const CANDLES_URL = /https:\/\/api\.exchange\.coinbase\.com\/products\/[^/]+\/candles.*/;
+
+/** Reference prices; anything not listed trades at $10. */
+export const PRICES: Record<string, number> = {
+  "BTC-USD": 50_000,
+  "ETH-USD": 2_500,
+  "SOL-USD": 150,
+};
+
+const priceOf = (productId: string) => PRICES[productId] ?? 10;
+
+const TICK_INTERVAL_MS = 100;
+const HEARTBEAT_INTERVAL_MS = 1_000;
+
+/** 20 levels a side around the reference price, 1 coin each, one tick (0.05%) apart. */
+export function bookSnapshot(productId: string) {
+  const mid = priceOf(productId);
+  const step = mid * 0.0005;
+  const level = (price: number) => [price.toFixed(2), "1"];
+  return {
+    type: "snapshot",
+    product_id: productId,
+    bids: Array.from({ length: 20 }, (_, i) => level(mid - step * (i + 1))),
+    asks: Array.from({ length: 20 }, (_, i) => level(mid + step * (i + 1))),
+  };
+}
+
+function ticker(productId: string, seq: number) {
+  const ref = priceOf(productId);
+  // A small wiggle so prices move (row flashes, live chart point), always within ±0.1%.
+  const price = ref * (1 + 0.001 * Math.sin(seq / 5));
+  return {
+    type: "ticker",
+    product_id: productId,
+    price: price.toFixed(2),
+    open_24h: (ref * 0.98).toFixed(2),
+    volume_24h: "1234.5",
+    time: new Date().toISOString(),
+  };
+}
+
+export interface FakeCoinbase {
+  /** Close every open socket from the server side, like a network drop. */
+  dropAll(): void;
+  /** While false, new connections are closed as soon as they open. */
+  setAccepting(accepting: boolean): void;
+  /** Number of sockets currently open. */
+  openCount(): number;
+}
+
+export async function installFakeCoinbase(page: Page): Promise<FakeCoinbase> {
+  const open = new Set<WebSocketRoute>();
+  let accepting = true;
+
+  await page.route(CANDLES_URL, (route) => {
+    // 300 five-minute candles ending now: [time, low, high, open, close, volume].
+    const url = new URL(route.request().url());
+    const productId = decodeURIComponent(url.pathname.split("/")[2] ?? "");
+    const ref = priceOf(productId);
+    const now = Math.floor(Date.now() / 1000 / 300) * 300;
+    const body = Array.from({ length: 300 }, (_, i) => {
+      const close = ref * (1 + 0.01 * Math.sin(i / 20));
+      return [now - i * 300, close * 0.999, close * 1.001, close, close, 10];
+    });
+    return route.fulfill({ json: body });
+  });
+
+  await page.routeWebSocket(WS_URL, (ws) => {
+    if (!accepting) {
+      ws.close({ code: 1011, reason: "fake outage" });
+      return;
+    }
+    open.add(ws);
+
+    const tickerProducts = new Set<string>();
+    const bookProducts = new Set<string>();
+    let seq = 0;
+
+    const tickTimer = setInterval(() => {
+      seq++;
+      for (const id of tickerProducts) ws.send(JSON.stringify(ticker(id, seq)));
+    }, TICK_INTERVAL_MS);
+    const heartbeatTimer = setInterval(() => {
+      for (const id of bookProducts) {
+        ws.send(JSON.stringify({ type: "heartbeat", product_id: id, time: new Date().toISOString() }));
+      }
+    }, HEARTBEAT_INTERVAL_MS);
+
+    const cleanup = () => {
+      clearInterval(tickTimer);
+      clearInterval(heartbeatTimer);
+      open.delete(ws);
+    };
+    ws.onClose(cleanup);
+
+    ws.onMessage((raw) => {
+      const msg = JSON.parse(String(raw)) as { type: string; product_ids: string[]; channels: string[] };
+      const isBook = msg.channels.includes("level2_batch");
+      const target = isBook ? bookProducts : tickerProducts;
+      if (msg.type === "unsubscribe") {
+        for (const id of msg.product_ids) target.delete(id);
+        return;
+      }
+      if (msg.type !== "subscribe") return;
+      for (const id of msg.product_ids) target.add(id);
+      ws.send(
+        JSON.stringify({
+          type: "subscriptions",
+          channels: msg.channels.map((name) => ({ name, product_ids: msg.product_ids })),
+        }),
+      );
+      if (isBook) {
+        for (const id of msg.product_ids) ws.send(JSON.stringify(bookSnapshot(id)));
+      }
+    });
+  });
+
+  return {
+    dropAll() {
+      for (const ws of [...open]) {
+        open.delete(ws);
+        void ws.close({ code: 1011, reason: "fake drop" });
+      }
+    },
+    setAccepting(next) {
+      accepting = next;
+    },
+    openCount: () => open.size,
+  };
+}
