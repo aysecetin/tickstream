@@ -316,6 +316,8 @@ npm install
 npm run dev          # http://localhost:3000
 npm test             # 201 unit tests (Vitest)
 npm run test:live    # opt-in: order book vs. live Coinbase (network)
+npx playwright install chromium   # once
+npm run test:e2e     # 8 end-to-end + performance tests (Playwright, production build)
 npm run typecheck && npm run lint
 npm run build && npm start
 ```
@@ -342,6 +344,25 @@ npm run build && npm start
 
 Timers are faked (`vi.useFakeTimers`) and `WebSocket` is replaced by an in-memory fake, so a 30 s
 backoff test runs in milliseconds.
+
+### End-to-end and performance tests
+
+`npm run test:e2e` runs 8 Playwright tests in Chromium against a **production build**. Coinbase is
+replaced by a local fake ([`e2e/fake-coinbase.ts`](e2e/fake-coinbase.ts)) that speaks its WebSocket
+protocol (ticker, `level2_batch` snapshot, heartbeat) and serves REST candles, so the tests are
+deterministic and need no network. A test can drop every socket or refuse new ones.
+
+| Test | What it checks |
+|---|---|
+| Flows | live prices in all 20 rows; selecting a pair (click and ↓) moves the detail panel and the book; a simulated buy fills against the book, lands in the portfolio and survives a reload; an order above the balance is refused; the simulator is labeled and turns off the book and trading; an outage dims prices, shows the stale notice, pauses trading and recovers; **Drop connection** reconnects |
+| Performance guard | simulator at 1000 msg/s (book off), read from `window.__tickstreamPerf` like [`scripts/measure.js`](scripts/measure.js): **row renders per message < 1** and **> 900 msg/s processed** (structural, hold on any machine), plus FPS > 30 and p95 latency < 100 ms to catch a collapse |
+
+The guard was checked by breaking it on purpose: making each row subscribe to the whole `rows`
+map pushed renders per message from 0.66 to 1.2 and failed the test.
+
+**CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint, typecheck, unit tests and the
+build on every push and pull request, then the Playwright tests against that build; the HTML report
+is kept as an artifact for 7 days.
 
 ## Limitations & next steps
 
@@ -684,6 +705,8 @@ npm install
 npm run dev          # http://localhost:3000
 npm test             # 201 birim testi (Vitest)
 npm run test:live    # isteğe bağlı: emir defterini canlı Coinbase ile karşılaştırır (ağ gerekir)
+npx playwright install chromium   # bir kez
+npm run test:e2e     # 8 uçtan uca + performans testi (Playwright, üretim derlemesi)
 npm run typecheck && npm run lint
 npm run build && npm start
 ```
@@ -710,6 +733,25 @@ npm run build && npm start
 
 Zamanlayıcılar sahtedir (`vi.useFakeTimers`) ve `WebSocket` bellek içi bir taklitle değiştirilir; bu yüzden 30 sn'lik
 bir geri çekilme testi milisaniyeler içinde çalışır.
+
+#### Uçtan uca ve performans testleri
+
+`npm run test:e2e`, Chromium'da bir **üretim derlemesine** karşı 8 Playwright testi çalıştırır. Coinbase'in
+yerine, onun WebSocket protokolünü (ticker, `level2_batch` snapshot, heartbeat) konuşan ve REST mumlarını
+sunan yerel bir taklit kullanılır ([`e2e/fake-coinbase.ts`](e2e/fake-coinbase.ts)). Böylece testler
+deterministiktir ve ağ gerekmez. Bir test tüm soketleri koparabilir ya da yeni bağlantıları reddedebilir.
+
+| Test | Neyi kontrol ediyor |
+|---|---|
+| Akışlar | 20 satırın hepsinde canlı fiyat; parite seçimi (tıklama ve ↓) detay panelini ve defteri taşır; simüle alım defterden dolar, portföye düşer ve sayfa yenilenince kalır; bakiyeyi aşan emir reddedilir; simülatör etiketlidir, defteri ve alım-satımı kapatır; kesintide fiyatlar soluklaşır, bayat veri uyarısı çıkar, alım-satım durur ve sonra toparlanır; **Drop connection** yeniden bağlanır |
+| Performans eşiği | 1000 mesaj/sn'de simülatör (defter kapalı), [`scripts/measure.js`](scripts/measure.js) gibi `window.__tickstreamPerf`'ten okunur: **mesaj başına satır render < 1** ve **> 900 mesaj/sn işlenir** (yapısal, her makinede geçerli); ayrıca çöküşü yakalamak için FPS > 30 ve p95 gecikme < 100 ms |
+
+Eşik bilerek bozularak denendi: her satırı tüm `rows` haritasına abone yapmak, mesaj başına render'ı
+0,66'dan 1,2'ye çıkardı ve test kırıldı.
+
+**CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) her push ve pull request'te lint, tip kontrolü,
+birim testleri ve derlemeyi çalıştırır, ardından Playwright testlerini bu derlemeye karşı koşar. HTML raporu
+7 gün saklanır.
 
 <a id="tr-sinirlamalar"></a>
 
