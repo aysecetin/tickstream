@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { migrateAccount, STARTING_USD, useTradeStore } from "./trade-store";
+import { MAX_ORDERS, migrateAccount, STARTING_USD, useTradeStore } from "./trade-store";
 
 beforeEach(() => useTradeStore.getState().reset());
 
@@ -42,6 +42,25 @@ describe("simulated account", () => {
 
     execute({ productId: "BTC-USD", side: "sell", base: 1, quote: 100, avgPrice: 100 });
     expect(useTradeStore.getState()).toMatchObject({ costBasis: {}, realizedPnl: -20, realizedIncomplete: false });
+  });
+
+  it("records each order's realized P&L and gives same-millisecond orders different ids", () => {
+    const { execute } = useTradeStore.getState();
+    const first = execute({ productId: "BTC-USD", side: "buy", base: 1, quote: 100, avgPrice: 100 });
+    const second = execute({ productId: "BTC-USD", side: "sell", base: 0.5, quote: 80, avgPrice: 160 });
+    expect(first.realized).toBe(0);
+    expect(second.realized).toBe(30);
+    expect(second.id).toBeGreaterThan(first.id);
+  });
+
+  it("keeps at most MAX_ORDERS orders, newest first", () => {
+    const { execute } = useTradeStore.getState();
+    for (let i = 0; i < MAX_ORDERS + 5; i++) {
+      execute({ productId: "BTC-USD", side: "buy", base: 0.0001, quote: 1, avgPrice: 10_000 });
+    }
+    const { orders } = useTradeStore.getState();
+    expect(orders).toHaveLength(MAX_ORDERS);
+    expect(orders[0]!.id).toBeGreaterThan(orders[1]!.id);
   });
 
   it("migrates a version 1 save with unknown cost instead of a guessed one", () => {

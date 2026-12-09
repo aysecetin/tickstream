@@ -98,6 +98,9 @@ Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements
   per-coin quantity, average cost, value and unrealized P&L, realized P&L and cash. Cost basis is tracked with
   the average-cost method; coins bought before it existed show "unknown" cost instead of a guess. Holdings are
   never valued at simulator prices, and last-known values are marked while the connection is down.
+- **Trade history + CSV:** every simulated buy and sell (the latest 500) with time, pair, amount, average price,
+  total and the profit/loss each sale locked in, filterable by pair. **Export CSV** downloads it as a standard
+  comma-separated file (UTC times, plain numbers), built in the browser; nothing is uploaded.
 - **Navbar and About:** a sticky bar that jumps between sections on one page (live connections stay up) and a
   short Turkish + English case study: the problem, what was built and the measured before/after.
 - **Detail panel** for the selected pair: price, 24h change and a hand-rolled SVG line of the last ~25 h
@@ -330,17 +333,17 @@ the first rate measured after page load; the script now waits an extra 5 s befor
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 215 unit tests (Vitest)
+npm test             # 224 unit tests (Vitest)
 npm run test:live    # opt-in: order book vs. live Coinbase (network)
 npx playwright install chromium   # once
-npm run test:e2e     # 10 end-to-end + performance tests (Playwright, production build)
+npm run test:e2e     # 11 end-to-end + performance tests (Playwright, production build)
 npm run typecheck && npm run lint
 npm run build && npm start
 ```
 
 ## Tests
 
-215 tests across 20 files, all pure TypeScript, no browser or network needed:
+224 tests across 21 files, all pure TypeScript, no browser or network needed:
 
 | Area | What's covered |
 |---|---|
@@ -354,6 +357,7 @@ npm run build && npm start
 | `chart/candles` | candle parsing, live last-point merge, SVG path, HTTP loading/error/empty/abort states |
 | `trade/fill`, `trade-store` | market fill walk (partial last level, impact, incomplete depth), order validation messages, decimal input parsing, balances after buy/sell, no dust after selling all |
 | `trade/portfolio`, `trade-store` | average cost over buys and partial sells, realized P&L, unknown cost stays unknown, no partial total without every price, migration of saved accounts |
+| `trade/history`, `trade-store` | CSV rows (UTC times, no float noise, cents), unknown P&L stays "unknown", quoting and formula defusing, file name; per-order realized P&L, unique ids, the 500-order cap |
 | `alerts`, `alert-store` | refuse alerts that would fire immediately, touching the target counts, only changed pairs checked, a gap past the target still fires, an alert fires once |
 | `StaleNotice`, `list-nav` | 2 s grace period and age, keyboard navigation |
 | `perf/monitor` | per-second rates, avg/p95/max, window reset, memory cap |
@@ -363,14 +367,14 @@ backoff test runs in milliseconds.
 
 ### End-to-end and performance tests
 
-`npm run test:e2e` runs 10 Playwright tests in Chromium against a **production build**. Coinbase is
+`npm run test:e2e` runs 11 Playwright tests in Chromium against a **production build**. Coinbase is
 replaced by a local fake ([`e2e/fake-coinbase.ts`](e2e/fake-coinbase.ts)) that speaks its WebSocket
 protocol (ticker, `level2_batch` snapshot, heartbeat) and serves REST candles, so the tests are
 deterministic and need no network. A test can drop every socket or refuse new ones.
 
 | Test | What it checks |
 |---|---|
-| Flows | live prices in all 20 rows; selecting a pair (click and ↓) moves the detail panel and the book; a simulated buy fills against the book, lands in the portfolio and survives a reload; an order above the balance is refused; the simulator is labeled and turns off the book and trading; an outage dims prices, shows the stale notice, pauses trading and recovers; **Drop connection** reconnects; the book is built in the Worker (and on the main thread with `?bookWorker=0`) |
+| Flows | live prices in all 20 rows; selecting a pair (click and ↓) moves the detail panel and the book; a simulated buy fills against the book, lands in the portfolio and survives a reload; a buy then a sell show up in the trade history with the realized loss, export as CSV and survive a reload; an order above the balance is refused; the simulator is labeled and turns off the book and trading; an outage dims prices, shows the stale notice, pauses trading and recovers; **Drop connection** reconnects; the book is built in the Worker (and on the main thread with `?bookWorker=0`) |
 | Performance guard | simulator at 1000 msg/s (book off), read from `window.__tickstreamPerf` like [`scripts/measure.js`](scripts/measure.js): **row renders per message < 1** and **> 900 msg/s processed** (structural, hold on any machine), plus FPS > 30 and p95 latency < 100 ms to catch a collapse |
 | Deep book switch | a fake BTC book the size of the real one (34,000 levels, ~860 KB) at 6× CPU, switched to 3 times with the Worker and 3 times on the main thread in the same run: the Worker's median worst frame must be at least 20% lower (measured ~40% lower: 50 vs 83 ms on the M2, 150–167 vs 250–267 ms on GitHub's runner). Compared, not absolute: Playwright's mock delivers the 860 KB frame on the page's main thread, a cost real Coinbase frames don't have |
 
@@ -392,6 +396,9 @@ is kept as an artifact for 7 days.
   book moved to a Web Worker ([decision 8](#8-order-book-sorted-arrays-level2_batch-skip-invisible-changes)).
 - **CPU throttling in DevTools/CDP slows the page's main thread only**, so the Worker's own times in the
   6× measurements are at full speed. On a real slow phone the Worker is slower too, but off the main thread.
+- **The CSV is comma-separated.** Google Sheets, Numbers and English-locale Excel open it directly; Excel set to
+  a locale with a decimal comma (e.g. Turkish) puts each row in one column: use *Data → From Text/CSV* and pick
+  "Comma". A semicolon file would break every other tool instead.
 - Coinbase's `heartbeat` channel (already used by the order book socket) could replace the watchlist's
   generic 10 s watchdog with a tighter liveness signal.
 - **Two sockets** (ticker + order book) keep the parts independent; one shared socket would halve
@@ -503,6 +510,10 @@ Tam yöntem, ham sayılar ve uyarılar: [`docs/measurements.md`](docs/measuremen
   Maliyet ortalama maliyet yöntemiyle tutulur; bu takip eklenmeden önce alınan coin'lerde tahmin yerine
   "unknown" (bilinmiyor) yazar. Varlıklar asla simülatör fiyatıyla değerlenmez; bağlantı kopukken son bilinen
   değerler işaretlenir.
+- **İşlem geçmişi + CSV:** her simüle alım ve satış (son 500 işlem): zaman, parite, miktar, ortalama fiyat,
+  toplam ve her satışın kesinleştirdiği kâr/zarar; pariteye göre süzülebilir. **Export CSV** bunu standart,
+  virgülle ayrılmış bir dosya olarak indirir (saatler UTC, sayılar sade). Dosya tarayıcıda oluşturulur, hiçbir
+  yere yüklenmez.
 - **Navbar ve Hakkında:** tek sayfada bölümler arasında gezdiren sabit üst çubuk (canlı bağlantılar kopmaz) ve
   problemi, yapılanları ve ölçülmüş önce/sonra sonuçlarını anlatan Türkçe + İngilizce kısa bir bölüm.
 - **Detay paneli:** seçili parite için fiyat, 24 saatlik değişim ve son ~25 saatin elle yazılmış SVG çizgisi
@@ -736,17 +747,17 @@ maliyeti × katman sayısı baskın çıkar. (FPS'ten çıkarım; henüz bir Per
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 215 birim testi (Vitest)
+npm test             # 224 birim testi (Vitest)
 npm run test:live    # isteğe bağlı: emir defterini canlı Coinbase ile karşılaştırır (ağ gerekir)
 npx playwright install chromium   # bir kez
-npm run test:e2e     # 10 uçtan uca + performans testi (Playwright, üretim derlemesi)
+npm run test:e2e     # 11 uçtan uca + performans testi (Playwright, üretim derlemesi)
 npm run typecheck && npm run lint
 npm run build && npm start
 ```
 
 ### Testler
 
-20 dosyada 215 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
+21 dosyada 224 test; hepsi saf TypeScript, tarayıcı veya ağ gerekmez:
 
 | Alan | Neler kapsanıyor |
 |---|---|
@@ -760,6 +771,7 @@ npm run build && npm start
 | `chart/candles` | mum ayrıştırma, canlı son nokta birleştirme, SVG path, HTTP yükleniyor/hata/boş/iptal durumları |
 | `trade/fill`, `trade-store` | piyasa emri dolum hesabı (son seviyeden kısmi dolum, fiyat etkisi, yetersiz derinlik), doğrulama mesajları, ondalık girişi ayrıştırma, alım/satım sonrası bakiye, "hepsini sat" sonrası kırıntı kalmaması |
 | `trade/portfolio`, `trade-store` | alımlar ve kısmi satışlarda ortalama maliyet, gerçekleşen kâr/zarar, bilinmeyen maliyetin bilinmez kalması, her fiyat yokken kısmi toplam göstermeme, kayıtlı hesapların taşınması |
+| `trade/history`, `trade-store` | CSV satırları (UTC saat, kayan nokta kırıntısı olmadan, kuruş yuvarlama), bilinmeyen kâr/zararın "unknown" kalması, tırnaklama ve formül etkisizleştirme, dosya adı; emir başına gerçekleşen kâr/zarar, benzersiz kimlik, 500 emir sınırı |
 | `alerts`, `alert-store` | hemen tetiklenecek alarmı reddetme, hedefe dokunmanın sayılması, yalnızca değişen paritelerin kontrolü, hedefin ötesine atlayan fiyatın da tetiklemesi, alarmın tek kez tetiklenmesi |
 | `StaleNotice`, `list-nav` | 2 sn bekleme süresi ve veri yaşı, klavye gezinmesi |
 | `perf/monitor` | saniye başına oranlar, ort./p95/maks., pencere sıfırlama, bellek sınırı |
@@ -769,14 +781,14 @@ bir geri çekilme testi milisaniyeler içinde çalışır.
 
 #### Uçtan uca ve performans testleri
 
-`npm run test:e2e`, Chromium'da bir **üretim derlemesine** karşı 10 Playwright testi çalıştırır. Coinbase'in
+`npm run test:e2e`, Chromium'da bir **üretim derlemesine** karşı 11 Playwright testi çalıştırır. Coinbase'in
 yerine, onun WebSocket protokolünü (ticker, `level2_batch` snapshot, heartbeat) konuşan ve REST mumlarını
 sunan yerel bir taklit kullanılır ([`e2e/fake-coinbase.ts`](e2e/fake-coinbase.ts)). Böylece testler
 deterministiktir ve ağ gerekmez. Bir test tüm soketleri koparabilir ya da yeni bağlantıları reddedebilir.
 
 | Test | Neyi kontrol ediyor |
 |---|---|
-| Akışlar | 20 satırın hepsinde canlı fiyat; parite seçimi (tıklama ve ↓) detay panelini ve defteri taşır; simüle alım defterden dolar, portföye düşer ve sayfa yenilenince kalır; bakiyeyi aşan emir reddedilir; simülatör etiketlidir, defteri ve alım-satımı kapatır; kesintide fiyatlar soluklaşır, bayat veri uyarısı çıkar, alım-satım durur ve sonra toparlanır; **Drop connection** yeniden bağlanır; defter Worker'da kurulur (`?bookWorker=0` ile ana iş parçacığında) |
+| Akışlar | 20 satırın hepsinde canlı fiyat; parite seçimi (tıklama ve ↓) detay panelini ve defteri taşır; simüle alım defterden dolar, portföye düşer ve sayfa yenilenince kalır; alım ve ardından satış, gerçekleşen zararla işlem geçmişinde görünür, CSV olarak iner ve sayfa yenilenince kalır; bakiyeyi aşan emir reddedilir; simülatör etiketlidir, defteri ve alım-satımı kapatır; kesintide fiyatlar soluklaşır, bayat veri uyarısı çıkar, alım-satım durur ve sonra toparlanır; **Drop connection** yeniden bağlanır; defter Worker'da kurulur (`?bookWorker=0` ile ana iş parçacığında) |
 | Performans eşiği | 1000 mesaj/sn'de simülatör (defter kapalı), [`scripts/measure.js`](scripts/measure.js) gibi `window.__tickstreamPerf`'ten okunur: **mesaj başına satır render < 1** ve **> 900 mesaj/sn işlenir** (yapısal, her makinede geçerli); ayrıca çöküşü yakalamak için FPS > 30 ve p95 gecikme < 100 ms |
 | Derin defter geçişi | gerçeği büyüklüğünde sahte bir BTC defteri (34.000 seviye, ~860 KB), 6× CPU'da, aynı çalıştırmada 3 kez Worker ile, 3 kez ana iş parçacığında: Worker'ın ortanca en kötü karesi en az %20 daha düşük olmalı (ölçülen fark ~%40: M2'de 50'ye karşı 83 ms, GitHub sunucusunda 150–167'ye karşı 250–267 ms). Mutlak değil karşılaştırmalı: Playwright'ın taklidi 860 KB'lık mesajı sayfanın ana iş parçacığında teslim ediyor, gerçek Coinbase mesajlarında olmayan bir maliyet |
 
@@ -800,6 +812,9 @@ birim testleri ve derlemeyi çalıştırır, ardından Playwright testlerini bu 
   taşındı ([karar 8](#8-emir-defteri-sıralı-diziler-level2_batch-görünmeyen-değişiklikleri-atla)).
 - **DevTools/CDP'nin CPU yavaşlatması yalnızca sayfanın ana iş parçacığını yavaşlatır**; 6× ölçümlerinde Worker'ın kendi
   süreleri tam hızdadır. Gerçek yavaş bir telefonda Worker da yavaşlar, ama ana iş parçacığının dışında.
+- **CSV virgülle ayrılmıştır.** Google E-Tablolar, Numbers ve İngilizce Excel doğrudan açar; ondalık ayırıcısı
+  virgül olan Excel (ör. Türkçe) her satırı tek sütuna koyar: *Veri → Metin/CSV'den* ile açıp ayırıcı olarak
+  "Virgül" seçin. Noktalı virgüllü dosya ise diğer bütün araçları bozardı.
 - Coinbase'in `heartbeat` kanalı (emir defteri soketi zaten kullanıyor), izleme listesinin genel 10 sn'lik bekçisinin
   yerine daha sıkı bir canlılık sinyali olabilir.
 - **İki soket** (ticker + emir defteri) parçaları bağımsız tutar; tek ortak soket bağlantı sayısını yarıya indirir,

@@ -11,6 +11,7 @@ import styles from "./Navbar.module.css";
 const LINKS = [
   ["#markets", "Markets"],
   ["#portfolio", "Portfolio"],
+  ["#history", "History"],
   ["#trade", "Trade"],
   ["#alerts", "Alerts"],
   ["#about", "About"],
