@@ -14,6 +14,7 @@ import { Navbar } from "./Navbar";
 import { PerfPanel } from "./PerfPanel";
 import { PortfolioPanel } from "./PortfolioPanel";
 import { SourceControls } from "./SourceControls";
+import { TradeHistoryPanel } from "./TradeHistoryPanel";
 import styles from "./Dashboard.module.css";
 import { Watchlist } from "./Watchlist";
 
@@ -43,6 +44,7 @@ export function Dashboard() {
               <Watchlist />
             </div>
             <PortfolioPanel />
+            <TradeHistoryPanel />
           </div>
           <div className={styles.side}>
             <DetailPanel />

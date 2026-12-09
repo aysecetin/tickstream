@@ -6,8 +6,12 @@ import { applyFillToCost } from "@/lib/trade/portfolio";
 
 /** Every simulated account starts here. Play money, clearly labeled in the UI. */
 export const STARTING_USD = 10_000;
-/** Recent orders kept for the list under the ticket. */
-const MAX_ORDERS = 20;
+/**
+ * Orders kept for the trade history (newest first). About 200 bytes each in localStorage, so
+ * 500 is ~100 KB, well under the ~5 MB a site gets. Older ones drop off; balances, cost basis
+ * and realized P&L are tracked separately and stay correct.
+ */
+export const MAX_ORDERS = 500;
 
 export interface SimOrder {
   id: number;
@@ -18,6 +22,11 @@ export interface SimOrder {
   avgPrice: number;
   /** Date.now() at confirmation. */
   at: number;
+  /**
+   * Profit/loss this order locked in: 0 for a buy, null for a sell whose cost was unknown.
+   * Missing on orders saved before it was recorded (shown as unknown, never guessed).
+   */
+  realized?: number | null;
 }
 
 export interface Fill {
@@ -87,11 +96,14 @@ export const useTradeStore = create<TradeState>()(
       ...initial(),
       execute: (fill) => {
         const base = fill.productId.split("-")[0] ?? fill.productId;
-        const order: SimOrder = { ...fill, id: Date.now(), at: Date.now() };
+        const now = Date.now();
+        // Two orders in the same millisecond still get different ids (React keys, CSV rows).
+        const id = Math.max(now, (get().orders[0]?.id ?? 0) + 1);
         const b = { ...get().balances };
         const usd = b.USD ?? 0;
         const coins = b[base] ?? 0;
         const update = applyFillToCost(coins, get().costBasis[base] ?? null, fill);
+        const order: SimOrder = { ...fill, id, at: now, realized: update.realized };
         if (fill.side === "buy") {
           b.USD = clean(usd - fill.quote);
           b[base] = clean(coins + fill.base);

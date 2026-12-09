@@ -319,6 +319,11 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
               </li>
             ))}
           </ul>
+          {orders.length > 4 && (
+            <a className={styles.link} href="#history">
+              All {orders.length} orders
+            </a>
+          )}
         </div>
       )}
 

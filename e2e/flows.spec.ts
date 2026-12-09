@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
-const watchlist = (page: Page) => page.locator("table").filter({ has: page.getByRole("columnheader", { name: "Pair" }) });
+const watchlist = (page: Page) => page.locator("#markets table");
 const pairRow = (page: Page, base: string) =>
   watchlist(page).locator("tr").filter({ has: page.locator(`button[data-product-id="${base}-USD"]`) });
 const connectionBadge = (page: Page) => page.locator("[data-status][data-source]");
@@ -16,6 +16,7 @@ const orderBookStatus = (page: Page) =>
   page.getByRole("region", { name: /Order book/ }).getByRole("status");
 const tradePanel = (page: Page) => page.getByRole("region", { name: "Simulated trading" });
 const portfolio = (page: Page) => page.getByRole("region", { name: "Simulated portfolio" });
+const tradeHistory = (page: Page) => page.getByRole("region", { name: "Trade history" });
 
 test("streams live prices into the watchlist", async ({ page }) => {
   await expect(connectionBadge(page)).toHaveText(/Live/);
@@ -64,6 +65,53 @@ test("a simulated buy fills against the book and shows up in the portfolio", asy
   await expect(portfolio(page).getByRole("listitem").filter({ hasText: "BTC" })).toBeVisible();
   await expect(portfolio(page)).toContainText("$9,000.00");
 });
+
+test("trade history lists buys and sells with realized P&L and exports them as CSV", async ({ page }) => {
+  const history = tradeHistory(page);
+  await expect(history).toContainText("No orders yet");
+  const ticket = tradePanel(page);
+  await expect(orderBookStatus(page)).toHaveText("Live");
+
+  await ticket.getByLabel("Spend (USD)").fill("1000");
+  await ticket.getByRole("button", { name: "Review buy" }).click();
+  await ticket.getByRole("button", { name: "Confirm buy" }).click();
+  await expect(ticket.getByRole("status")).toContainText("Simulated buy filled");
+
+  await ticket.getByRole("group", { name: "Order side" }).getByRole("button", { name: "Sell" }).click();
+  await ticket.getByLabel("Sell (BTC)").fill("0.01");
+  await ticket.getByRole("button", { name: "Review sell" }).click();
+  await ticket.getByRole("button", { name: "Confirm sell" }).click();
+  await expect(ticket.getByRole("status")).toContainText("Simulated sell filled");
+
+  // Newest first. Bought at the ask and sold at the bid 0.1% lower: a small loss is locked in.
+  const rows = history.locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Sell");
+  await expect(rows.nth(0)).toContainText("-$0.50");
+  await expect(rows.nth(1)).toContainText("Buy");
+  await expect(history).toContainText("2 orders · realized -$0.50");
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    history.getByRole("button", { name: "Export CSV" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^tickstream-trades-\d{4}-\d{2}-\d{2}\.csv$/);
+  const lines = (await streamText(await download.createReadStream())).trimEnd().split("\r\n");
+  expect(lines[0]).toBe("time_utc,pair,side,amount,coin,avg_price_usd,total_usd,realized_pnl_usd");
+  expect(lines).toHaveLength(3);
+  expect(lines[1]).toMatch(/^\S+Z,BTC-USD,sell,0\.01,BTC,49975,499\.75,-0\.5$/);
+  expect(lines[2]).toMatch(/^\S+Z,BTC-USD,buy,[\d.]+,BTC,50025,1000,$/);
+
+  // The history is part of the saved account.
+  await page.reload();
+  await expect(tradeHistory(page).locator("tbody tr")).toHaveCount(2);
+});
+
+async function streamText(stream: NodeJS.ReadableStream): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
+}
 
 test("validation refuses an order larger than the balance", async ({ page }) => {
   const ticket = tradePanel(page);
