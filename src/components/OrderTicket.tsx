@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { OrderBookState } from "@/hooks/useOrderBook";
 import { formatPrice } from "@/lib/format";
+import { availableBalance } from "@/lib/trade/limit";
 import {
   type AmountUnit,
   estimateMarketFill,
@@ -13,6 +14,8 @@ import {
 } from "@/lib/trade/fill";
 import { selectStaleSince, useTickerStore } from "@/store/ticker-store";
 import { rehydrateTradeStore, type SimOrder, useTradeStore } from "@/store/trade-store";
+import { LimitForm } from "./LimitForm";
+import { OpenOrders } from "./OpenOrders";
 import styles from "./OrderTicket.module.css";
 
 /** Levels read for an estimate. The screen shows 10; a $10k order can reach much deeper. */
@@ -25,7 +28,7 @@ const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digi
 const fmtBps = (bps: number) => (bps > 0 && bps < 0.005 ? "<0.01" : bps.toFixed(2));
 
 /**
- * Simulated market order ticket. Estimates the fill against the live order book, validates
+ * Simulated order ticket: market orders here, limit orders in LimitForm. A market order estimates the fill against the live order book, validates
  * against a play-money balance, asks for confirmation, then updates that balance.
  * Nothing is sent to Coinbase or anywhere else; every surface says "simulated".
  */
@@ -34,10 +37,12 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
   const stale = useTickerStore((s) => selectStaleSince(s) !== null);
   const setSource = useTickerStore((s) => s.setSource);
   const balances = useTradeStore((s) => s.balances);
+  const openOrders = useTradeStore((s) => s.openOrders);
   const orders = useTradeStore((s) => s.orders);
   const execute = useTradeStore((s) => s.execute);
   const reset = useTradeStore((s) => s.reset);
 
+  const [type, setType] = useState<"market" | "limit">("market");
   const [side, setSide] = useState<TradeSide>("buy");
   const [unit, setUnit] = useState<AmountUnit>("quote");
   const [text, setText] = useState("");
@@ -57,8 +62,9 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
     setResult(null);
   }
 
-  const usdBalance = balances.USD ?? 0;
-  const baseBalance = balances[base] ?? 0;
+  // Funds held by open limit orders can't be spent twice.
+  const usdBalance = availableBalance(balances, openOrders, "USD");
+  const baseBalance = availableBalance(balances, openOrders, base);
   const amount = parseAmount(text);
   const ready = book.status === "ready" && !stale;
 
@@ -141,6 +147,7 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
             </button>
           )}
         </div>
+        <OpenOrders />
       </section>
     );
   }
@@ -159,7 +166,18 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
         </button>
       </div>
 
-      {step === "edit" ? (
+      <div className={styles.types} role="group" aria-label="Order type">
+        <button type="button" aria-pressed={type === "market"} onClick={() => setType("market")}>
+          Market
+        </button>
+        <button type="button" aria-pressed={type === "limit"} onClick={() => setType("limit")}>
+          Limit
+        </button>
+      </div>
+
+      {type === "limit" ? (
+        <LimitForm key={`${book.productId}-${side}`} productId={book.productId} side={side} />
+      ) : step === "edit" ? (
         <>
           <div className={styles.field}>
             <div className={styles.labelRow}>
@@ -285,12 +303,14 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
         )
       )}
 
-      {result && (
+      {type === "market" && result && (
         <p className={styles.success} role="status">
           Simulated {result.side === "buy" ? "buy" : "sell"} filled: {coins.format(result.base)} {base} at avg{" "}
           {formatPrice(result.avgPrice)} ({usd.format(result.quote)}).
         </p>
       )}
+
+      <OpenOrders />
 
       {orders.length > 0 && (
         <div className={styles.history}>

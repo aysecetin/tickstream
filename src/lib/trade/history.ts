@@ -16,6 +16,7 @@ export interface HistoryOrder {
   avgPrice: number;
   at: number;
   realized?: number | null;
+  type?: "limit";
 }
 
 export const CSV_HEADER = [
@@ -27,6 +28,7 @@ export const CSV_HEADER = [
   "avg_price_usd",
   "total_usd",
   "realized_pnl_usd",
+  "order_type",
 ] as const;
 
 /** Up to `decimals` places, trailing zeros dropped: 0.02000000 → "0.02", 1e-9 → "0". */
@@ -67,6 +69,7 @@ export function orderToRow(o: HistoryOrder): string[] {
     plain(o.avgPrice, 8),
     usd(o.quote),
     realizedCell(o),
+    o.type ?? "market",
   ];
 }
 

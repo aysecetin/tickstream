@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { safeLocalStorage } from "@/lib/safe-storage";
 import type { TradeSide } from "@/lib/trade/fill";
+import { availableBalance, coinOf, type LimitOrder } from "@/lib/trade/limit";
 import { applyFillToCost } from "@/lib/trade/portfolio";
 
 /** Every simulated account starts here. Play money, clearly labeled in the UI. */
@@ -12,6 +13,8 @@ export const STARTING_USD = 10_000;
  * and realized P&L are tracked separately and stay correct.
  */
 export const MAX_ORDERS = 500;
+
+export const TRADE_STORAGE_KEY = "tickstream-sim-account";
 
 export interface SimOrder {
   id: number;
@@ -27,6 +30,8 @@ export interface SimOrder {
    * Missing on orders saved before it was recorded (shown as unknown, never guessed).
    */
   realized?: number | null;
+  /** Set on orders that came from a limit order; absent means market. */
+  type?: "limit";
 }
 
 export interface Fill {
@@ -35,12 +40,22 @@ export interface Fill {
   base: number;
   quote: number;
   avgPrice: number;
+  type?: "limit";
 }
 
 interface TradeState {
   /** Keyed by currency: "USD", "BTC", "ETH"… Missing = 0. */
   balances: Record<string, number>;
   orders: SimOrder[];
+  /** Limit orders waiting for their price. They reserve funds but don't move balances. */
+  openOrders: LimitOrder[];
+  /** Limit orders that just filled, for the on-page notice. Not saved. */
+  fillNotices: SimOrder[];
+  placeLimit(input: Pick<LimitOrder, "productId" | "side" | "base" | "price">): void;
+  cancelLimit(id: number): void;
+  /** Turns open orders into fills at their limit price (ids from findFillable). */
+  fillLimits(ids: readonly number[]): void;
+  dismissFillNotice(id: number): void;
   /**
    * Total cost of the coins held, per currency (quantities live in `balances`). null = unknown.
    * Tracked here, not derived from `orders`, which only keeps the newest ones.
@@ -55,11 +70,15 @@ interface TradeState {
   reset(): void;
 }
 
-type SavedState = Pick<TradeState, "balances" | "orders" | "costBasis" | "realizedPnl" | "realizedIncomplete">;
+type SavedState = Pick<
+  TradeState,
+  "balances" | "orders" | "openOrders" | "costBasis" | "realizedPnl" | "realizedIncomplete"
+>;
 
 const initial = (): SavedState => ({
   balances: { USD: STARTING_USD },
   orders: [],
+  openOrders: [],
   costBasis: {},
   realizedPnl: 0,
   realizedIncomplete: false,
@@ -94,6 +113,36 @@ export const useTradeStore = create<TradeState>()(
   persist(
     (set, get) => ({
       ...initial(),
+      fillNotices: [],
+      placeLimit: (input) => {
+        const now = Date.now();
+        const id = Math.max(now, ...get().openOrders.map((o) => o.id + 1));
+        set({ openOrders: [{ ...input, id, createdAt: now }, ...get().openOrders] });
+      },
+      cancelLimit: (id) => set({ openOrders: get().openOrders.filter((o) => o.id !== id) }),
+      fillLimits: (ids) => {
+        for (const id of ids) {
+          const order = get().openOrders.find((o) => o.id === id);
+          if (!order) continue;
+          const others = get().openOrders.filter((o) => o.id !== id);
+          set({ openOrders: others });
+          const quote = order.base * order.price;
+          const currency = order.side === "buy" ? "USD" : coinOf(order.productId);
+          const needed = order.side === "buy" ? quote : order.base;
+          // The funds were reserved, so this only fails for hand-edited saved data: drop the order.
+          if (availableBalance(get().balances, others, currency) + 1e-9 < needed) continue;
+          const filled = get().execute({
+            productId: order.productId,
+            side: order.side,
+            base: order.base,
+            quote,
+            avgPrice: order.price,
+            type: "limit",
+          });
+          set({ fillNotices: [...get().fillNotices, filled] });
+        }
+      },
+      dismissFillNotice: (id) => set({ fillNotices: get().fillNotices.filter((n) => n.id !== id) }),
       execute: (fill) => {
         const base = fill.productId.split("-")[0] ?? fill.productId;
         const now = Date.now();
@@ -122,10 +171,10 @@ export const useTradeStore = create<TradeState>()(
         });
         return order;
       },
-      reset: () => set(initial()),
+      reset: () => set({ ...initial(), fillNotices: [] }),
     }),
     {
-      name: "tickstream-sim-account",
+      name: TRADE_STORAGE_KEY,
       version: 2,
       migrate: migrateAccount,
       // No storage (tests, server, blocked site data): falls back to memory instead of throwing.
@@ -133,6 +182,7 @@ export const useTradeStore = create<TradeState>()(
       partialize: (s): SavedState => ({
         balances: s.balances,
         orders: s.orders,
+        openOrders: s.openOrders,
         costBasis: s.costBasis,
         realizedPnl: s.realizedPnl,
         realizedIncomplete: s.realizedIncomplete,

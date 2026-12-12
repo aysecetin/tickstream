@@ -58,10 +58,10 @@ export interface FakeCoinbaseOptions {
   deepBooks?: readonly string[];
 }
 
-function ticker(productId: string, seq: number) {
+function ticker(productId: string, seq: number, pinned?: number) {
   const ref = priceOf(productId);
   // A small wiggle so prices move (row flashes, live chart point), always within ±0.1%.
-  const price = ref * (1 + 0.001 * Math.sin(seq / 5));
+  const price = pinned ?? ref * (1 + 0.001 * Math.sin(seq / 5));
   return {
     type: "ticker",
     product_id: productId,
@@ -77,6 +77,8 @@ export interface FakeCoinbase {
   dropAll(): void;
   /** While false, new connections are closed as soon as they open. */
   setAccepting(accepting: boolean): void;
+  /** Pin a pair's ticker price (no wiggle) from the next tick on. */
+  setPrice(productId: string, price: number): void;
   /** Number of sockets currently open. */
   openCount(): number;
   /** Candle requests the app made, oldest first (pair, candle size in seconds, candles returned). */
@@ -87,6 +89,7 @@ export async function installFakeCoinbase(page: Page, options: FakeCoinbaseOptio
   const deep = new Set(options.deepBooks ?? []);
   const open = new Set<WebSocketRoute>();
   let accepting = true;
+  const pinned = new Map<string, number>();
   const requestedCandles: { productId: string; granularity: number; count: number }[] = [];
 
   await page.route(CANDLES_URL, (route) => {
@@ -121,7 +124,7 @@ export async function installFakeCoinbase(page: Page, options: FakeCoinbaseOptio
 
     const tickTimer = setInterval(() => {
       seq++;
-      for (const id of tickerProducts) ws.send(JSON.stringify(ticker(id, seq)));
+      for (const id of tickerProducts) ws.send(JSON.stringify(ticker(id, seq, pinned.get(id))));
     }, TICK_INTERVAL_MS);
     const heartbeatTimer = setInterval(() => {
       for (const id of bookProducts) {
@@ -160,6 +163,9 @@ export async function installFakeCoinbase(page: Page, options: FakeCoinbaseOptio
 
   return {
     candleRequests: () => requestedCandles,
+    setPrice(productId, price) {
+      pinned.set(productId, price);
+    },
     dropAll() {
       for (const ws of [...open]) {
         open.delete(ws);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useAlertWatcher } from "@/hooks/useAlertWatcher";
+import { useLimitOrderWatcher } from "@/hooks/useLimitOrderWatcher";
 import { useTickSource } from "@/hooks/useTickSource";
 import { useTickerStore } from "@/store/ticker-store";
 import { AlertsPanel } from "./AlertsPanel";
@@ -21,6 +22,7 @@ import { Watchlist } from "./Watchlist";
 export function Dashboard() {
   useTickSource();
   useAlertWatcher();
+  useLimitOrderWatcher();
   const lastError = useTickerStore((s) => s.lastError);
   const simulated = useTickerStore((s) => s.source === "simulator");
 
