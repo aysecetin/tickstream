@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { PerfSnapshot } from "@/lib/perf/monitor";
 import { startFrameCounter, takeSnapshot } from "@/lib/perf/runtime";
+import { useT } from "@/store/locale-store";
 import styles from "./PerfPanel.module.css";
 
 const SNAPSHOT_INTERVAL_MS = 1000;
@@ -16,6 +17,7 @@ function fmt(value: number | null, digits = 0): string {
  * Not subscribed to the store: price messages don't re-render this panel.
  */
 export function PerfPanel() {
+  const t = useT();
   const [snap, setSnap] = useState<PerfSnapshot | null>(null);
 
   useEffect(() => {
@@ -29,52 +31,52 @@ export function PerfPanel() {
   }, []);
 
   const stats: ReadonlyArray<{ label: string; value: string; hint: string }> = [
-    { label: "Messages / s", value: fmt(snap?.msgPerSec ?? null), hint: "Incoming updates" },
+    { label: t.perf.messages, value: fmt(snap?.msgPerSec ?? null), hint: t.perf.messagesHint },
     {
-      label: "Latency avg",
+      label: t.perf.latency,
       value: `${fmt(snap?.latencyAvgMs ?? null, 1)} ms`,
-      hint: `p95 ${fmt(snap?.latencyP95Ms ?? null, 1)} ms · max ${fmt(snap?.latencyMaxMs ?? null, 0)} ms`,
+      hint: t.perf.latencyHint(fmt(snap?.latencyP95Ms ?? null, 1), fmt(snap?.latencyMaxMs ?? null, 0)),
     },
     {
       label: "FPS",
       value: fmt(snap?.fps ?? null),
-      hint: `worst frame ${fmt(snap?.worstFrameMs ?? null, 0)} ms`,
+      hint: t.perf.frames(fmt(snap?.worstFrameMs ?? null, 0)),
     },
     {
-      label: "Main thread (JS)",
+      label: t.perf.mainThread,
       value: `${fmt(snap ? snap.busyMsPerSec / 10 : null, 1)} %`,
-      hint: `${fmt(snap?.busyMsPerSec ?? null, 0)} ms/s in JS + React`,
+      hint: t.perf.mainThreadHint(fmt(snap?.busyMsPerSec ?? null, 0)),
     },
     {
-      label: "Row renders / s",
+      label: t.perf.rowRenders,
       value: fmt(snap?.rowRendersPerSec ?? null),
-      hint: "Committed row renders",
+      hint: t.perf.rowRendersHint,
     },
     {
-      label: "Book renders / s",
+      label: t.perf.bookRenders,
       value: fmt(snap?.bookRendersPerSec ?? null),
-      hint: "Only when the visible ladder changed",
+      hint: t.perf.bookRendersHint,
     },
     {
-      label: "Renders / message",
+      label: t.perf.perMessage,
       value: fmt(snap?.rendersPerMessage ?? null, 2),
-      hint: "Ideal ≤ 1",
+      hint: t.perf.perMessageHint,
     },
     {
-      label: "Coalesced / s",
+      label: t.perf.coalesced,
       value: fmt(snap?.coalescedPerSec ?? null),
-      hint: `Never drawn · dropped: ${fmt(snap?.invalidPerSec ?? null)} invalid, ${fmt(snap?.outOfOrderPerSec ?? null)} out of order`,
+      hint: t.perf.coalescedHint(fmt(snap?.invalidPerSec ?? null), fmt(snap?.outOfOrderPerSec ?? null)),
     },
   ];
 
   return (
-    <section className={styles.panel} aria-label="Performance">
+    <section className={styles.panel} aria-label={t.perf.title}>
       <details>
         <summary className={styles.summary}>
-          <span className={styles.name}>Performance</span>
+          <span className={styles.name}>{t.perf.title}</span>
           <span>{fmt(snap?.msgPerSec ?? null)} msg/s</span>
           <span>
-            {fmt(snap?.latencyAvgMs ?? null, 1)} ms <span className={styles.wide}>latency</span>
+            {fmt(snap?.latencyAvgMs ?? null, 1)} ms <span className={styles.wide}>{t.perf.latencyWord}</span>
           </span>
           <span>{fmt(snap?.fps ?? null)} FPS</span>
         </summary>

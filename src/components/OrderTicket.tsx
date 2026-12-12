@@ -16,6 +16,7 @@ import { selectStaleSince, useTickerStore } from "@/store/ticker-store";
 import { rehydrateTradeStore, type SimOrder, useTradeStore } from "@/store/trade-store";
 import { LimitForm } from "./LimitForm";
 import { OpenOrders } from "./OpenOrders";
+import { useT } from "@/store/locale-store";
 import styles from "./OrderTicket.module.css";
 
 /** Levels read for an estimate. The screen shows 10; a $10k order can reach much deeper. */
@@ -33,6 +34,7 @@ const fmtBps = (bps: number) => (bps > 0 && bps < 0.005 ? "<0.01" : bps.toFixed(
  * Nothing is sent to Coinbase or anywhere else; every surface says "simulated".
  */
 export function OrderTicket({ book }: { book: OrderBookState }) {
+  const t = useT();
   const [base, quote] = book.productId.split("-") as [string, string];
   const stale = useTickerStore((s) => selectStaleSince(s) !== null);
   const setSource = useTickerStore((s) => s.setSource);
@@ -78,9 +80,9 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
   // No message for an empty field or while the market isn't available (that has its own line).
   let error: string | null = null;
   if (ready && text.trim() !== "") {
-    if (amount === null) error = "Enter a number, e.g. 250 or 0.01.";
-    else if (amount <= 0) error = "Enter an amount greater than zero.";
-    else if (estimate) error = validateOrder({ side, amount, estimate, usdBalance, baseBalance, baseSymbol: base });
+    if (amount === null) error = t.problems.order.notNumber;
+    else if (amount <= 0) error = t.problems.order.notPositive;
+    else if (estimate) error = validateOrder({ side, amount, estimate, usdBalance, baseBalance, baseSymbol: base }, t.problems.order);
   }
   const canReview = ready && estimate !== null && error === null;
 
@@ -129,21 +131,21 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
   const header = (
     <header className={styles.header}>
       <h2 className={styles.title}>
-        Trade <span className={styles.pair}>{base}/{quote}</span>
+        {t.trade.title} <span className={styles.pair}>{base}/{quote}</span>
       </h2>
-      <span className={styles.simTag}>Simulated</span>
+      <span className={styles.simTag}>{t.common.simulated}</span>
     </header>
   );
 
   if (book.status === "off" || book.status === "disabled") {
     return (
-      <section id="trade" className={styles.panel} aria-label="Simulated trading">
+      <section id="trade" className={styles.panel} aria-label={t.trade.region}>
         {header}
         <div className={styles.message}>
-          <p>Simulated trading fills against the live order book, so it&apos;s off while {book.status === "off" ? "prices are simulated" : "the order book is disabled"}.</p>
+          <p>{book.status === "off" ? t.trade.offSimulated : t.trade.offDisabled}</p>
           {book.status === "off" && (
             <button type="button" className={styles.secondary} onClick={() => setSource("coinbase")}>
-              Switch to Coinbase (live)
+              {t.common.switchToLive}
             </button>
           )}
         </div>
@@ -154,24 +156,24 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
 
   const pay = side === "buy";
   return (
-    <section id="trade" className={styles.panel} aria-label="Simulated trading">
+    <section id="trade" className={styles.panel} aria-label={t.trade.region}>
       {header}
 
-      <div className={styles.sides} role="group" aria-label="Order side">
+      <div className={styles.sides} role="group" aria-label={t.trade.side}>
         <button type="button" className={styles.buy} aria-pressed={side === "buy"} onClick={() => chooseSide("buy")}>
-          Buy
+          {t.common.buy}
         </button>
         <button type="button" className={styles.sell} aria-pressed={side === "sell"} onClick={() => chooseSide("sell")}>
-          Sell
+          {t.common.sell}
         </button>
       </div>
 
-      <div className={styles.types} role="group" aria-label="Order type">
+      <div className={styles.types} role="group" aria-label={t.trade.type}>
         <button type="button" aria-pressed={type === "market"} onClick={() => setType("market")}>
-          Market
+          {t.trade.market}
         </button>
         <button type="button" aria-pressed={type === "limit"} onClick={() => setType("limit")}>
-          Limit
+          {t.trade.limit}
         </button>
       </div>
 
@@ -182,7 +184,7 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
           <div className={styles.field}>
             <div className={styles.labelRow}>
               <label htmlFor={inputId}>
-                {pay ? (unit === "quote" ? "Spend" : "Buy") : "Sell"} ({unit === "quote" ? quote : base})
+                {pay ? (unit === "quote" ? t.common.spend : t.common.buy) : t.common.sell} ({unit === "quote" ? quote : base})
               </label>
               <button
                 type="button"
@@ -192,7 +194,7 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
                   setText("");
                 }}
               >
-                Enter in {unit === "quote" ? base : quote}
+                {t.common.enterIn(unit === "quote" ? base : quote)}
               </button>
             </div>
             <input
@@ -201,7 +203,7 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
               type="text"
               inputMode="decimal"
               autoComplete="off"
-              placeholder={unit === "quote" ? "e.g. 250" : "e.g. 0.01"}
+              placeholder={t.common.amountExample(unit === "quote" ? "250" : "0.01")}
               value={text}
               disabled={!ready}
               aria-invalid={error !== null}
@@ -214,39 +216,39 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
             <div className={styles.quick}>
               {[0.25, 0.5, 0.75, 1].map((f) => (
                 <button key={f} type="button" disabled={!ready} onClick={() => fill(f)}>
-                  {f === 1 ? "Max" : `${f * 100}%`}
+                  {f === 1 ? t.common.max : `${f * 100}%`}
                 </button>
               ))}
             </div>
           </div>
 
           <p className={styles.available}>
-            Available: <strong>{pay ? usd.format(usdBalance) : `${coins.format(baseBalance)} ${base}`}</strong>
+            {t.common.available} <strong>{pay ? usd.format(usdBalance) : `${coins.format(baseBalance)} ${base}`}</strong>
           </p>
 
           {!ready ? (
             <p className={styles.waiting} role="status">
-              {stale ? "Paused: no connection. Orders need a live order book." : "Waiting for the order book…"}
+              {stale ? t.trade.paused : t.trade.waitingBook}
             </p>
           ) : estimate && estimate.base > 0 ? (
             <dl className={styles.estimate}>
               <div>
-                <dt>{pay ? "You get ≈" : "You receive ≈"}</dt>
+                <dt>{pay ? t.trade.youGet : t.trade.youReceive}</dt>
                 <dd>{pay ? `${coins.format(estimate.base)} ${base}` : usd.format(estimate.quote)}</dd>
               </div>
               <div>
-                <dt>{pay ? "You pay ≈" : "You sell"}</dt>
+                <dt>{pay ? t.trade.youPay : t.trade.youSell}</dt>
                 <dd>{pay ? usd.format(estimate.quote) : `${coins.format(estimate.base)} ${base}`}</dd>
               </div>
               <div>
-                <dt>Avg. price</dt>
+                <dt>{t.trade.avgPrice}</dt>
                 <dd>{estimate.avgPrice !== null ? formatPrice(estimate.avgPrice) : "—"}</dd>
               </div>
               <div>
-                <dt>Price impact</dt>
+                <dt>{t.trade.impact}</dt>
                 <dd>
                   {estimate.impactBps !== null ? `${fmtBps(estimate.impactBps)} bps` : "—"}
-                  <span className={styles.muted}> · {estimate.levelsUsed} level{estimate.levelsUsed === 1 ? "" : "s"}</span>
+                  <span className={styles.muted}> · {t.trade.levels(estimate.levelsUsed)}</span>
                 </dd>
               </div>
             </dl>
@@ -264,39 +266,38 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
             disabled={!canReview}
             onClick={() => setStep("review")}
           >
-            Review {pay ? "buy" : "sell"}
+            {t.trade.review[side]}
           </button>
         </>
       ) : (
         estimate && (
           <div className={styles.review}>
             <p className={styles.reviewTitle}>
-              Market {side} · {coins.format(estimate.base)} {base}
+              {t.trade.marketTitle[side]} · {coins.format(estimate.base)} {base}
             </p>
             <dl className={styles.estimate}>
               <div>
-                <dt>Avg. price ≈</dt>
+                <dt>{t.trade.avgPrice} ≈</dt>
                 <dd>{estimate.avgPrice !== null ? formatPrice(estimate.avgPrice) : "—"}</dd>
               </div>
               <div>
-                <dt>{pay ? "Total cost ≈" : "Total received ≈"}</dt>
+                <dt>{pay ? t.trade.totalCostAbout : t.trade.totalReceivedAbout}</dt>
                 <dd>{usd.format(estimate.quote)}</dd>
               </div>
               <div>
-                <dt>Fees</dt>
-                <dd>not simulated</dd>
+                <dt>{t.trade.fees}</dt>
+                <dd>{t.trade.noFees}</dd>
               </div>
             </dl>
             <p className={styles.muted}>
-              Play money only. It fills at the order book&apos;s prices at the moment you confirm, which can differ
-              slightly from this estimate.
+              {t.trade.reviewNote}
             </p>
             <div className={styles.reviewActions}>
               <button type="button" className={styles.secondary} onClick={() => setStep("edit")}>
-                Back
+                {t.common.back}
               </button>
               <button type="button" className={pay ? styles.primaryBuy : styles.primarySell} onClick={confirm}>
-                Confirm {side}
+                {t.trade.confirm[side]}
               </button>
             </div>
           </div>
@@ -305,8 +306,11 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
 
       {type === "market" && result && (
         <p className={styles.success} role="status">
-          Simulated {result.side === "buy" ? "buy" : "sell"} filled: {coins.format(result.base)} {base} at avg{" "}
-          {formatPrice(result.avgPrice)} ({usd.format(result.quote)}).
+          {t.trade.filled[result.side](
+            `${coins.format(result.base)} ${base}`,
+            formatPrice(result.avgPrice),
+            usd.format(result.quote),
+          )}
         </p>
       )}
 
@@ -315,7 +319,7 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
       {orders.length > 0 && (
         <div className={styles.history}>
           <div className={styles.historyHead}>
-            <span>Recent simulated orders</span>
+            <span>{t.trade.recent}</span>
             <button
               type="button"
               className={styles.link}
@@ -324,13 +328,13 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
                 setResult(null);
               }}
             >
-              Reset account
+              {t.trade.reset}
             </button>
           </div>
           <ul>
             {orders.slice(0, 4).map((o) => (
               <li key={o.id}>
-                <span className={o.side === "buy" ? styles.up : styles.down}>{o.side === "buy" ? "BUY" : "SELL"}</span>
+                <span className={o.side === "buy" ? styles.up : styles.down}>{o.side === "buy" ? t.common.buyTag : t.common.sellTag}</span>
                 <span>
                   {coins.format(o.base)} {o.productId.split("-")[0]}
                 </span>
@@ -341,13 +345,13 @@ export function OrderTicket({ book }: { book: OrderBookState }) {
           </ul>
           {orders.length > 4 && (
             <a className={styles.link} href="#history">
-              All {orders.length} orders
+              {t.trade.all(orders.length)}
             </a>
           )}
         </div>
       )}
 
-      <p className={styles.footnote}>Play money: starts with $10,000. Saved in this browser only.</p>
+      <p className={styles.footnote}>{t.trade.footnote}</p>
     </section>
   );
 }

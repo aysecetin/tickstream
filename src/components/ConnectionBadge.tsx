@@ -1,17 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ConnectionStatus, ReconnectInfo } from "@/lib/feed/source";
+import type { ReconnectInfo } from "@/lib/feed/source";
 import { useTickerStore } from "@/store/ticker-store";
+import { useT } from "@/store/locale-store";
 import styles from "./Dashboard.module.css";
-
-const LABELS: Record<ConnectionStatus, string> = {
-  idle: "Idle",
-  connecting: "Connecting…",
-  open: "Live",
-  reconnecting: "Reconnecting",
-  closed: "Disconnected",
-};
 
 /**
  * Seconds until the next attempt. The timer only runs while reconnecting;
@@ -34,16 +27,17 @@ function useSecondsUntil(info: ReconnectInfo | null): number | null {
 }
 
 export function ConnectionBadge() {
+  const t = useT();
   // Selects only status/source/reconnect: price messages don't re-render this component.
   const status = useTickerStore((s) => s.status);
   const source = useTickerStore((s) => s.source);
   const reconnect = useTickerStore((s) => s.reconnect);
   const seconds = useSecondsUntil(reconnect);
 
-  let label = LABELS[status];
-  if (source === "simulator" && status === "open") label = "Simulating";
+  let label = t.badge[status];
+  if (source === "simulator" && status === "open") label = t.badge.simulating;
   if (status === "reconnecting" && reconnect) {
-    label = `Reconnecting in ${seconds ?? 0}s · attempt ${reconnect.attempt}`;
+    label = t.badge.retry(seconds ?? 0, reconnect.attempt);
   }
 
   return (

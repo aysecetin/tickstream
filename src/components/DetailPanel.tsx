@@ -5,6 +5,7 @@ import { buildLinePath, CHART_RANGES, type ChartRange, DEFAULT_RANGE, type Price
 import { formatPct, formatPrice } from "@/lib/format";
 import { usePriceHistory } from "@/hooks/usePriceHistory";
 import { selectStaleSince, useTickerStore } from "@/store/ticker-store";
+import { useT } from "@/store/locale-store";
 import styles from "./DetailPanel.module.css";
 
 const W = 300;
@@ -15,6 +16,7 @@ const H = 96;
  * (new array from mergeLivePrice), not on every tick of other pairs.
  */
 const PriceLine = memo(function PriceLine({ points, label }: { points: readonly PricePoint[]; label: string }) {
+  const t = useT();
   const line = buildLinePath(points, W, H, 4);
   const up = (points.at(-1)?.close ?? 0) >= (points[0]?.close ?? 0);
   return (
@@ -30,15 +32,19 @@ const PriceLine = memo(function PriceLine({ points, label }: { points: readonly 
         <path d={line.d} className={styles.line} vectorEffect="non-scaling-stroke" />
       </svg>
       <figcaption className={styles.range}>
-        <span>Low {formatPrice(line.min)}</span>
-        <span>High {formatPrice(line.max)}</span>
+        <span>
+          {t.chart.low} {formatPrice(line.min)}
+        </span>
+        <span>
+          {t.chart.high} {formatPrice(line.max)}
+        </span>
       </figcaption>
     </figure>
   );
 });
 
-/** "12s ago" from an epoch-ms time, refreshed every second. Clock read only in the timer (prerender). */
-function useAgo(timeMs: number | undefined): string | null {
+/** Whole seconds since an epoch-ms time, refreshed every second. Clock read only in the timer (prerender). */
+function useSecondsAgo(timeMs: number | undefined): number | null {
   const [now, setNow] = useState(0);
   useEffect(() => {
     if (timeMs === undefined) return;
@@ -51,18 +57,19 @@ function useAgo(timeMs: number | undefined): string | null {
     };
   }, [timeMs]);
   if (timeMs === undefined || now === 0) return null;
-  const s = Math.max(0, Math.round((now - timeMs) / 1000));
-  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`;
+  return Math.max(0, Math.round((now - timeMs) / 1000));
 }
 
 export function DetailPanel() {
+  const t = useT();
   const productId = useTickerStore((s) => s.selectedProductId);
   const row = useTickerStore((s) => s.rows[productId]);
   const setSource = useTickerStore((s) => s.setSource);
   const [range, setRange] = useState<ChartRange>(DEFAULT_RANGE);
   const history = usePriceHistory(productId, range);
   const stale = useTickerStore((s) => selectStaleSince(s) !== null);
-  const lastTrade = useAgo(row?.exchangeTime);
+  const seconds = useSecondsAgo(row?.exchangeTime);
+  const lastTrade = seconds === null ? null : t.chart.ago(seconds);
   const [base, quote] = productId.split("-");
 
   return (
@@ -76,14 +83,14 @@ export function DetailPanel() {
           <span className={styles.price}>{row ? formatPrice(row.price) : "—"}</span>
           {row && (
             <span className={styles.change} data-dir={row.changePct24h >= 0 ? "up" : "down"}>
-              {formatPct(row.changePct24h)} <span className={styles.muted}>24h</span>
+              {formatPct(row.changePct24h)} <span className={styles.muted}>{t.chart.day}</span>
             </span>
           )}
         </div>
       </header>
 
       {history.status !== "off" && (
-        <div className={styles.ranges} role="group" aria-label="Chart range">
+        <div className={styles.ranges} role="group" aria-label={t.chart.group}>
           {CHART_RANGES.map((r) => (
             <button
               key={r.id}
@@ -100,39 +107,40 @@ export function DetailPanel() {
 
       {history.status === "off" ? (
         <div className={styles.message}>
-          <p>Price history is real Coinbase data, so it&apos;s hidden while prices are simulated.</p>
+          <p>{t.chart.offline}</p>
           <button type="button" className={styles.button} onClick={() => setSource("coinbase")}>
-            Switch to Coinbase (live)
+            {t.common.switchToLive}
           </button>
         </div>
       ) : history.status === "loading" ? (
         <div className={styles.placeholder} aria-busy="true">
-          Loading {range.label} history…
+          {t.chart.loading(range)}
         </div>
       ) : history.status === "error" ? (
         <div className={styles.message} role="alert">
-          <p>Couldn&apos;t load price history ({history.message}).</p>
+          <p>{t.chart.failed(t.chart.reason(history.message))}</p>
           <button type="button" className={styles.button} onClick={history.retry}>
-            Try again
+            {t.chart.retry}
           </button>
         </div>
       ) : history.points.length < 2 ? (
-        <div className={styles.placeholder}>No trades in the last {range.span}.</div>
+        <div className={styles.placeholder}>{t.chart.empty(range)}</div>
       ) : (
-        <PriceLine points={history.points} label={`${base} price over the last ${range.span}`} />
+        <PriceLine points={history.points} label={t.chart.label(base!, range)} />
       )}
 
       <p className={styles.footnote}>
         {history.status === "off" ? (
-          "Simulated prices"
+          t.chart.simulatedPrices
         ) : (
           <>
             {stale ? (
-              <span className={styles.paused}>Paused (no connection)</span>
+              <span className={styles.paused}>{t.chart.paused}</span>
             ) : (
-              lastTrade && <>Last trade {lastTrade}</>
+              lastTrade && t.chart.lastTrade(lastTrade)
             )}
-            {(stale || lastTrade) && " · "}{range.candle} closes from Coinbase REST
+            {(stale || lastTrade) && " · "}
+            {t.chart.closes(range)}
           </>
         )}
       </p>

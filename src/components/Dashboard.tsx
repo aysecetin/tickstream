@@ -18,10 +18,12 @@ import { PerfPanel } from "./PerfPanel";
 import { PortfolioPanel, PortfolioSummary } from "./PortfolioPanel";
 import { SourceControls } from "./SourceControls";
 import { TradeHistoryPanel } from "./TradeHistoryPanel";
+import { useT } from "@/store/locale-store";
 import styles from "./Dashboard.module.css";
 import { Watchlist } from "./Watchlist";
 
 export function Dashboard() {
+  const t = useT();
   useTickSource();
   useAlertWatcher();
   useLimitOrderWatcher();
@@ -39,7 +41,7 @@ export function Dashboard() {
         {lastError && <p className={styles.error}>{lastError}</p>}
         {simulated && (
           <p className={styles.simulatedLabel}>
-            Simulated data: prices are generated in your browser, not real market prices.
+            {t.notices.simulated}
           </p>
         )}
         <StaleNotice />

@@ -8,6 +8,7 @@ import { markDisplayed, perf } from "@/lib/perf/runtime";
 import { orderPairs, type SortKey } from "@/lib/watchlist/sort";
 import { selectStaleSince, type TickRow, useTickerStore } from "@/store/ticker-store";
 import { rehydrateWatchlistStore, useWatchlistStore } from "@/store/watchlist-store";
+import { useT } from "@/store/locale-store";
 import styles from "./Watchlist.module.css";
 
 /**
@@ -29,6 +30,7 @@ function flashClass(row: TickRow): string | undefined {
  * memo: the parent (Watchlist) re-rendering doesn't re-render rows (props are just productId).
  */
 const Row = memo(function Row({ productId }: { productId: string }) {
+  const t = useT();
   const row: TickRow | undefined = useTickerStore((s) => s.rows[productId]);
   // A boolean selector: when the selection moves from BTC to ETH, only those two rows
   // see their answer change, so only those two re-render.
@@ -64,7 +66,7 @@ const Row = memo(function Row({ productId }: { productId: string }) {
         <button
           type="button"
           className={styles.star}
-          aria-label={`Favorite ${base}`}
+          aria-label={t.watchlist.favorite(base!)}
           aria-pressed={starred}
           onClick={(e) => {
             e.stopPropagation(); // starring a pair doesn't select it
@@ -95,7 +97,7 @@ const Row = memo(function Row({ productId }: { productId: string }) {
         </>
       ) : (
         <td className={styles.empty} colSpan={3}>
-          waiting…
+          {t.watchlist.waiting}
         </td>
       )}
     </tr>
@@ -180,12 +182,7 @@ function useRowOrder(paused: { current: boolean }): readonly string[] {
   return order;
 }
 
-const COLUMNS: readonly { key: SortKey; title: string }[] = [
-  { key: "pair", title: "Pair" },
-  { key: "price", title: "Price" },
-  { key: "change", title: "24h %" },
-  { key: "volume", title: "24h Volume" },
-];
+const COLUMNS: readonly SortKey[] = ["pair", "price", "change", "volume"];
 
 function SortHeader({ column, title }: { column: SortKey; title: string }) {
   const dir = useWatchlistStore((s) => (s.sort?.key === column ? s.sort.dir : null));
@@ -208,6 +205,7 @@ function SortHeader({ column, title }: { column: SortKey; title: string }) {
  * re-render with it. Prices reach the rows directly.
  */
 export function Watchlist() {
+  const t = useT();
   const stale = useTickerStore((s) => selectStaleSince(s) !== null);
   const hovered = useRef(false);
   const order = useRowOrder(hovered);
@@ -216,8 +214,8 @@ export function Watchlist() {
     <table className={styles.table} data-stale={stale || undefined}>
       <thead>
         <tr>
-          {COLUMNS.map((c) => (
-            <SortHeader key={c.key} column={c.key} title={c.title} />
+          {COLUMNS.map((key) => (
+            <SortHeader key={key} column={key} title={t.watchlist[key]} />
           ))}
         </tr>
       </thead>

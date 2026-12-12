@@ -1,3 +1,6 @@
+"use client";
+
+import { useLocaleStore } from "@/store/locale-store";
 import styles from "./AboutSection.module.css";
 
 /** Measured before/after numbers, same as the README's Results table. */
@@ -18,6 +21,7 @@ const COPY = {
     resultsTitle: "Çıktılar",
     caption: "6× yavaşlatılmış CPU, saniyede 1000 simüle mesaj",
     columns: ["Ölçüm", "Önce", "Sonra"],
+    source: "Kaynak kodu ve ölçümler GitHub'da",
   },
   en: {
     title: "What I built and what it solves",
@@ -29,14 +33,16 @@ const COPY = {
     resultsTitle: "Results",
     caption: "6× slowed CPU, 1000 simulated messages per second",
     columns: ["Metric", "Before", "After"],
+    source: "Source code and measurements on GitHub",
   },
 } as const;
 
-/** The case study in short: problem, what was done, measured outcome. Turkish and English, like the footer. */
+/** The case study in short: problem, what was done, measured outcome. In the chosen language. */
 export function AboutSection() {
+  const locale = useLocaleStore((s) => s.locale);
   return (
-    <section id="about" className={styles.about} aria-label="About this demo">
-      {(["tr", "en"] as const).map((lang) => {
+    <section id="about" className={styles.about} aria-label={locale === "tr" ? "Bu demo hakkında" : "About this demo"}>
+      {([locale] as const).map((lang) => {
         const t = COPY[lang];
         return (
           <div key={lang} lang={lang}>
@@ -70,11 +76,9 @@ export function AboutSection() {
                 })}
               </tbody>
             </table>
-            {lang === "en" && (
-              <p>
-                <a href="https://github.com/aysecetin/tickstream">Source code and measurements on GitHub</a>
-              </p>
-            )}
+            <p>
+              <a href="https://github.com/aysecetin/tickstream">{t.source}</a>
+            </p>
           </div>
         );
       })}

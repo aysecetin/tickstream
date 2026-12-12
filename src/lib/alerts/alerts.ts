@@ -2,6 +2,8 @@
  * Price alerts: "tell me when BTC goes above 52,000". Pure rules, tested without React.
  */
 
+import { en } from "../i18n/en";
+
 export type AlertDirection = "above" | "below";
 
 export interface PriceAlert {
@@ -28,17 +30,18 @@ export function validateAlert(
   target: number | null,
   currentPrice: number | null,
   activeCount: number,
+  text = en.problems.alert,
 ): string | null {
-  if (currentPrice === null) return "Waiting for a live price for this pair.";
-  if (target === null) return "Enter a price, e.g. 52000 or 0.85.";
-  if (target <= 0) return "Enter a price greater than zero.";
+  if (currentPrice === null) return text.waiting;
+  if (target === null) return text.noPrice;
+  if (target <= 0) return text.notPositive;
   if (direction === "above" && target <= currentPrice) {
-    return "That's not above the current price. Pick a higher price, or choose “Below”.";
+    return text.notAbove;
   }
   if (direction === "below" && target >= currentPrice) {
-    return "That's not below the current price. Pick a lower price, or choose “Above”.";
+    return text.notBelow;
   }
-  if (activeCount >= MAX_ALERTS) return `You can have up to ${MAX_ALERTS} active alerts.`;
+  if (activeCount >= MAX_ALERTS) return text.tooMany(MAX_ALERTS);
   return null;
 }
 

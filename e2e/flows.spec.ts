@@ -325,3 +325,26 @@ test("on a phone a Buy / Sell bar jumps to the trade panel", async ({ page }) =>
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(bar).toBeVisible();
 });
+
+test("the interface switches to Turkish and remembers it", async ({ page }) => {
+  await expect(orderBookStatus(page)).toHaveText("Live");
+  await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "TR" }).click();
+
+  const trade = page.getByRole("region", { name: "Simülasyon alım-satım" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "tr");
+  await expect(connectionBadge(page)).toHaveText("Canlı");
+  await expect(page.getByRole("region", { name: "Portföy özeti" })).toContainText("Toplam değer");
+
+  // Messages from the order rules are translated too.
+  await trade.getByLabel("Harca (USD)").fill("20000");
+  await expect(trade.getByRole("alert")).toHaveText("Sanal bakiyenizde yeterli USD yok.");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "tr");
+  await expect(trade.getByRole("group", { name: "Emir yönü" }).getByRole("button", { name: "Al", exact: true })).toBeVisible();
+
+  // Turkish words are longer: the narrow layout still mustn't scroll sideways.
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  expect((await page.getByRole("region", { name: "Performans" }).locator("summary").boundingBox())!.height).toBeLessThan(40);
+});

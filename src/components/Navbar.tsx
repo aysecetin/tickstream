@@ -2,6 +2,8 @@
 
 import type { MouseEvent } from "react";
 import { ConnectionBadge } from "./ConnectionBadge";
+import { LanguageSwitch } from "./LanguageSwitch";
+import { useT } from "@/store/locale-store";
 import styles from "./Navbar.module.css";
 
 /**
@@ -9,12 +11,12 @@ import styles from "./Navbar.module.css";
  * around. The connection badge stays visible wherever you've scrolled.
  */
 const LINKS = [
-  ["#markets", "Markets"],
-  ["#portfolio", "Portfolio"],
-  ["#history", "History"],
-  ["#trade", "Trade"],
-  ["#alerts", "Alerts"],
-  ["#about", "About"],
+  ["#markets", "markets"],
+  ["#portfolio", "portfolio"],
+  ["#history", "history"],
+  ["#trade", "trade"],
+  ["#alerts", "alerts"],
+  ["#about", "about"],
 ] as const;
 
 /** The brand scrolls back to the top. No reload, and nothing else changes. */
@@ -25,6 +27,7 @@ function scrollToTop(e: MouseEvent) {
 }
 
 export function Navbar() {
+  const t = useT();
   return (
     <header className={styles.bar}>
       <div className={styles.inner}>
@@ -33,14 +36,15 @@ export function Navbar() {
             Tickstream
           </a>
         </h1>
-        <nav className={styles.nav} aria-label="Sections">
-          {LINKS.map(([href, label]) => (
+        <nav className={styles.nav} aria-label={t.nav.sections}>
+          {LINKS.map(([href, key]) => (
             <a key={href} href={href}>
-              {label}
+              {t.nav[key]}
             </a>
           ))}
         </nav>
         <div className={styles.status}>
+          <LanguageSwitch />
           <ConnectionBadge />
         </div>
       </div>
