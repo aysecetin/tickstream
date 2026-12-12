@@ -21,7 +21,7 @@ const STATUS_TEXT: Record<OrderBookState["status"], string> = {
  * One ladder slot. Keyed by slot index, not by price: when prices shift, the DOM rows stay put
  * and only their text changes, like a departure board. memo + pre-formatted string props mean
  * a slot whose content didn't change doesn't re-render.
- * The depth bar is the row's ::before, scaled with transform: scaleX(var(--depth)): a
+ * The depth bar is a row-wide ::before of the price cell, scaled with transform: scaleX(var(--depth)): a
  * compositor-friendly change, unlike animating width (layout + paint).
  */
 const Slot = memo(function Slot({ row, side }: { row: LadderRow | undefined; side: "bid" | "ask" }) {

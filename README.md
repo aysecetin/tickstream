@@ -19,6 +19,12 @@
 
 ![Simulated portfolio with ETH and BTC positions and profit and loss](docs/screenshots/portfolio.jpg)
 
+**Trading:** market and limit orders with play money, and every fill in an exportable history
+
+| Limit order waiting for its price | Trade history with realized profit/loss |
+|---|---|
+| <img src="docs/screenshots/limit.jpg" alt="Trade ticket with an open limit buy and recent orders" width="340"> | ![Trade history table with two buys and a sell, and the Export CSV button](docs/screenshots/history.jpg) |
+
 A real-time crypto market view that stays smooth under a firehose of price updates.
 It streams 20 pairs from the Coinbase Exchange WebSocket feed, with a **live order book** and a
 **price chart** for the selected pair, and ships a simulator that pushes 10–1000 updates per second
@@ -440,6 +446,12 @@ is kept as an artifact for 7 days.
 **Simüle portföy:** sanal parayla alınanlar canlı fiyatlarla değerlenir
 
 ![ETH ve BTC pozisyonları ve kâr/zarar ile simüle portföy](docs/screenshots/portfolio.jpg)
+
+**Alım-satım:** sanal parayla market ve limit emirler; gerçekleşen her emir dışa aktarılabilir geçmişte
+
+| Fiyatını bekleyen limit emir | Gerçekleşen kâr/zarar ile işlem geçmişi |
+|---|---|
+| <img src="docs/screenshots/limit.jpg" alt="Açık bir limit alım emri ve son emirlerle alım-satım paneli" width="340"> | ![İki alım ve bir satışlı işlem geçmişi tablosu ve Export CSV düğmesi](docs/screenshots/history.jpg) |
 
 Yoğun bir fiyat akışı altında akıcı kalan, gerçek zamanlı bir kripto piyasa ekranı.
 Coinbase Exchange WebSocket akışından 20 pariteyi izler; seçili parite için **canlı emir defteri** ve
