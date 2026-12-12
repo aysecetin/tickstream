@@ -9,8 +9,10 @@ import { AlertToasts } from "./AlertToasts";
 import { AboutSection } from "./AboutSection";
 import { ConnectionHelp } from "./ConnectionHelp";
 import { DetailPanel } from "./DetailPanel";
+import { HowToTry } from "./HowToTry";
 import { StaleNotice } from "./StaleNotice";
 import { MarketPanels } from "./MarketPanels";
+import { MobileTradeBar } from "./MobileTradeBar";
 import { Navbar } from "./Navbar";
 import { PerfPanel } from "./PerfPanel";
 import { PortfolioPanel, PortfolioSummary } from "./PortfolioPanel";
@@ -30,6 +32,7 @@ export function Dashboard() {
     <>
       <Navbar />
       <main className={styles.main}>
+        <HowToTry />
         <SourceControls />
         <PerfPanel />
         <ConnectionHelp />
@@ -69,6 +72,7 @@ export function Dashboard() {
           <p className={styles.copyright} lang="tr">© 2026 Ayşe Çetin. Tüm hakları saklıdır.</p>
         </footer>
         <AlertToasts />
+        <MobileTradeBar />
       </main>
     </>
   );

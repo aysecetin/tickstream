@@ -300,3 +300,28 @@ test("the portfolio summary and trade buttons fit on the first screen; performan
   await perf.locator("summary").click();
   expect((await perf.locator("summary").boundingBox())!.height).toBeLessThan(40); // one line
 });
+
+test("the how-to box shows on the first visit and stays closed", async ({ page }) => {
+  const box = page.getByRole("region", { name: "How to try it" });
+  await expect(box).toBeVisible();
+  await box.getByRole("button", { name: "Close how to try it" }).click();
+  await expect(box).toBeHidden();
+  await page.reload();
+  await expect(connectionBadge(page)).toHaveText(/Live/);
+  await expect(box).toBeHidden();
+});
+
+test("on a phone a Buy / Sell bar jumps to the trade panel", async ({ page }) => {
+  const bar = page.getByRole("link", { name: "Buy / Sell" });
+  await expect(bar).toBeHidden(); // two-column desktop layout
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(orderBookStatus(page)).toHaveText("Live");
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await bar.click();
+  await expect(tradePanel(page).getByRole("group", { name: "Order side" })).toBeInViewport({ ratio: 1 });
+  await expect(bar).toBeHidden(); // it would cover the panel's own buttons
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(bar).toBeVisible();
+});
