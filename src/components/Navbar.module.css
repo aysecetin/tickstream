@@ -72,3 +72,38 @@
     width: 100%;
   }
 }
+
+.language {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid #262c34;
+  border-radius: 8px;
+}
+
+.language button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.language button[aria-pressed="true"] {
+  background: #1f252d;
+  color: var(--fg);
+}
+
+.language button:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: 1px;
+}
+
+/* The switch sits left of the connection badge; together they stay at the right edge. */
+.status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

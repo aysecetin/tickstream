@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatPrice, formatSignedUsd, formatUsd } from "@/lib/format";
 import { csvFileName, type HistoryOrder, ordersToCsv, pairsIn } from "@/lib/trade/history";
 import { MAX_ORDERS, useTradeStore } from "@/store/trade-store";
+import { useT } from "@/store/locale-store";
 import styles from "./TradeHistoryPanel.module.css";
 
 /** Rows shown before "Show all": the newest ones are what people look for. */
@@ -11,14 +12,15 @@ const PAGE = 25;
 const ALL = "all";
 
 const coins = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
-// Fixed locale like the rest of the app; the browser's own time zone (the user's).
-const when = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
+/** Month names follow the chosen language; the time zone is the browser's own (the user's). */
+const dateFormat = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 
 /** Starts a download of the file in the browser. Nothing is uploaded. */
 function download(text: string, fileName: string) {
@@ -34,9 +36,10 @@ function download(text: string, fileName: string) {
 }
 
 function RealizedCell({ order }: { order: HistoryOrder }) {
+  const t = useT();
   if (order.side === "buy") return <td className={styles.muted}>—</td>;
   const r = order.realized;
-  if (r === undefined || r === null) return <td className={styles.muted}>unknown</td>;
+  if (r === undefined || r === null) return <td className={styles.muted}>{t.history.unknown}</td>;
   const tone = Math.abs(r) < 0.005 ? "" : r > 0 ? styles.up : styles.down;
   return <td className={tone}>{formatSignedUsd(r)}</td>;
 }
@@ -46,7 +49,9 @@ function RealizedCell({ order }: { order: HistoryOrder }) {
  * CSV. Reads the same saved account as the ticket; the file is built in the browser.
  */
 export function TradeHistoryPanel() {
+  const t = useT();
   const orders = useTradeStore((s) => s.orders);
+  const when = dateFormat(t.history.dateLocale);
   const [pair, setPair] = useState(ALL);
   const [showAll, setShowAll] = useState(false);
 
@@ -59,29 +64,29 @@ export function TradeHistoryPanel() {
   const unknown = filtered.some((o) => o.side === "sell" && (o.realized ?? null) === null);
 
   return (
-    <section id="history" className={styles.panel} aria-label="Trade history">
+    <section id="history" className={styles.panel} aria-label={t.history.title}>
       <header className={styles.header}>
-        <h2 className={styles.title}>Trade history</h2>
-        <span className={styles.simTag}>Simulated</span>
+        <h2 className={styles.title}>{t.history.title}</h2>
+        <span className={styles.simTag}>{t.common.simulated}</span>
       </header>
 
       {orders.length === 0 ? (
-        <p className={styles.muted}>No orders yet. Every simulated buy and sell is listed here.</p>
+        <p className={styles.muted}>{t.history.empty}</p>
       ) : (
         <>
           <div className={styles.controls}>
             {pairs.length > 1 && (
               <label className={styles.filter}>
-                <span>Pair</span>
+                <span>{t.history.pair}</span>
                 <select
-                  aria-label="Filter by pair"
+                  aria-label={t.history.filter}
                   value={activePair}
                   onChange={(e) => {
                     setPair(e.target.value);
                     setShowAll(false);
                   }}
                 >
-                  <option value={ALL}>All pairs</option>
+                  <option value={ALL}>{t.history.allPairs}</option>
                   {pairs.map((p) => (
                     <option key={p} value={p}>
                       {p.replace("-", "/")}
@@ -91,7 +96,7 @@ export function TradeHistoryPanel() {
               </label>
             )}
             <p className={styles.count}>
-              {filtered.length} {filtered.length === 1 ? "order" : "orders"} · realized{" "}
+              {t.history.summary(filtered.length)}{" "}
               <span className={realized > 0.005 ? styles.up : realized < -0.005 ? styles.down : ""}>
                 {formatSignedUsd(realized)}
                 {unknown ? " *" : ""}
@@ -104,7 +109,7 @@ export function TradeHistoryPanel() {
                 download(ordersToCsv(filtered), csvFileName(new Date(), activePair === ALL ? undefined : activePair))
               }
             >
-              Export CSV
+              {t.history.export}
             </button>
           </div>
 
@@ -112,13 +117,13 @@ export function TradeHistoryPanel() {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th scope="col">Time</th>
-                  <th scope="col">Pair</th>
-                  <th scope="col">Side</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Avg. price</th>
-                  <th scope="col">Total</th>
-                  <th scope="col">Realized P&amp;L</th>
+                  <th scope="col">{t.history.time}</th>
+                  <th scope="col">{t.history.pair}</th>
+                  <th scope="col">{t.history.side}</th>
+                  <th scope="col">{t.history.amount}</th>
+                  <th scope="col">{t.history.avgPrice}</th>
+                  <th scope="col">{t.history.total}</th>
+                  <th scope="col">{t.history.realized}</th>
                 </tr>
               </thead>
               <tbody>
@@ -128,8 +133,8 @@ export function TradeHistoryPanel() {
                       <time dateTime={new Date(o.at).toISOString()}>{when.format(o.at)}</time>
                     </td>
                     <td>{o.productId.replace("-", "/")}</td>
-                    <td className={o.side === "buy" ? styles.up : styles.down}>{o.side === "buy" ? "Buy" : "Sell"}
-                      {o.type === "limit" && <span className={styles.muted}> · limit</span>}
+                    <td className={o.side === "buy" ? styles.up : styles.down}>{o.side === "buy" ? t.common.buy : t.common.sell}
+                      {o.type === "limit" && <span className={styles.muted}> · {t.history.limitTag}</span>}
                     </td>
                     <td>
                       {coins.format(o.base)} {o.productId.split("-")[0]}
@@ -145,15 +150,15 @@ export function TradeHistoryPanel() {
 
           {filtered.length > PAGE && (
             <button type="button" className={styles.more} onClick={() => setShowAll((v) => !v)}>
-              {showAll ? `Show latest ${PAGE}` : `Show all ${filtered.length}`}
+              {showAll ? t.history.showLatest(PAGE) : t.history.showAll(filtered.length)}
             </button>
           )}
         </>
       )}
 
       <p className={styles.footnote}>
-        Times in your time zone; the CSV uses UTC. Keeps the latest {MAX_ORDERS} orders, saved in this browser only.
-        {unknown && " * Excludes sales whose cost is unknown."}
+        {t.history.footnote(MAX_ORDERS)}
+        {unknown && ` ${t.portfolio.incompleteNote}`}
       </p>
     </section>
   );

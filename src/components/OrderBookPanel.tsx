@@ -5,17 +5,8 @@ import type { LadderRow } from "@/lib/book/ladder";
 import { perf } from "@/lib/perf/runtime";
 import { BOOK_LEVELS, type OrderBookState } from "@/hooks/useOrderBook";
 import { useTickerStore } from "@/store/ticker-store";
+import { useT } from "@/store/locale-store";
 import styles from "./OrderBookPanel.module.css";
-
-const STATUS_TEXT: Record<OrderBookState["status"], string> = {
-  off: "Live data only",
-  disabled: "Disabled",
-  connecting: "Connecting…",
-  syncing: "Syncing…",
-  ready: "Live",
-  reconnecting: "Reconnecting…",
-  closed: "Disconnected",
-};
 
 /**
  * One ladder slot. Keyed by slot index, not by price: when prices shift, the DOM rows stay put
@@ -58,6 +49,7 @@ function slots(rows: readonly LadderRow[], fromEnd: boolean): (LadderRow | undef
  * with the order ticket. memo: typing in the ticket re-renders the parent, not this ladder.
  */
 export const OrderBookPanel = memo(function OrderBookPanel({ book }: { book: OrderBookState }) {
+  const t = useT();
   const setSource = useTickerStore((s) => s.setSource);
   const [base, quote] = book.productId.split("-");
 
@@ -73,32 +65,36 @@ export const OrderBookPanel = memo(function OrderBookPanel({ book }: { book: Ord
     <section className={styles.panel} aria-labelledby="order-book-title">
       <header className={styles.header}>
         <h2 id="order-book-title" className={styles.title}>
-          Order book <span className={styles.pair}>{base}/{quote}</span>
+          {t.book.title} <span className={styles.pair}>{base}/{quote}</span>
         </h2>
         <span className={styles.status} data-status={book.status} role="status">
-          {STATUS_TEXT[book.status]}
-          {book.status === "reconnecting" && book.reconnect ? ` · attempt ${book.reconnect.attempt}` : ""}
+          {t.book.status[book.status]}
+          {book.status === "reconnecting" && book.reconnect ? t.book.attempt(book.reconnect.attempt) : ""}
         </span>
       </header>
 
       {book.status === "disabled" ? (
         <div className={styles.message}>
-          <p>Order book disabled with <code>?book=0</code> (used for with/without measurements).</p>
+          <p>
+            {t.book.disabledBefore}
+            <code>?book=0</code>
+            {t.book.disabledAfter}
+          </p>
         </div>
       ) : book.status === "off" ? (
         <div className={styles.message}>
-          <p>The order book shows real Coinbase data only, so it&apos;s hidden while prices are simulated.</p>
+          <p>{t.book.offline}</p>
           <button type="button" className={styles.messageButton} onClick={() => setSource("coinbase")}>
-            Switch to Coinbase (live)
+            {t.common.switchToLive}
           </button>
         </div>
       ) : (
         <table className={styles.table} aria-busy={!showLadder}>
           <thead>
             <tr>
-              <th>Price ({quote})</th>
-              <th>Size ({base})</th>
-              <th>Total</th>
+              <th>{t.book.price(quote!)}</th>
+              <th>{t.book.size(base!)}</th>
+              <th>{t.book.total}</th>
             </tr>
           </thead>
           <tbody>
@@ -111,12 +107,12 @@ export const OrderBookPanel = memo(function OrderBookPanel({ book }: { book: Ord
               <td colSpan={3}>
                 {showLadder && ladder.spreadText !== null ? (
                   <>
-                    Spread <strong>{ladder.spreadText}</strong>{" "}
+                    {t.book.spread} <strong>{ladder.spreadText}</strong>{" "}
                     <span className={styles.muted}>({ladder.spreadBpsText} bps)</span>
                   </>
                 ) : (
                   <span className={styles.muted}>
-                    {book.status === "syncing" ? "Waiting for a fresh snapshot…" : STATUS_TEXT[book.status]}
+                    {book.status === "syncing" ? t.book.snapshot : t.book.status[book.status]}
                   </span>
                 )}
               </td>
@@ -132,7 +128,7 @@ export const OrderBookPanel = memo(function OrderBookPanel({ book }: { book: Ord
 
       {book.status === "ready" && (
         <p className={styles.footnote}>
-          {book.depth.toLocaleString("en-US")} price levels held · showing top {BOOK_LEVELS} per side
+          {t.book.depth(book.depth.toLocaleString("en-US"), BOOK_LEVELS)}
         </p>
       )}
     </section>

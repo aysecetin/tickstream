@@ -2,14 +2,13 @@
 
 import { SIM_MAX_RATE, SIM_MIN_RATE } from "@/lib/feed/simulator";
 import { type SourceKind, useTickerStore } from "@/store/ticker-store";
+import { useT } from "@/store/locale-store";
 import styles from "./Dashboard.module.css";
 
-const SOURCES: ReadonlyArray<{ kind: SourceKind; label: string }> = [
-  { kind: "coinbase", label: "Coinbase (live)" },
-  { kind: "simulator", label: "Simulator" },
-];
+const SOURCES: readonly SourceKind[] = ["coinbase", "simulator"];
 
 export function SourceControls() {
+  const t = useT();
   const source = useTickerStore((s) => s.source);
   const simRate = useTickerStore((s) => s.simRate);
   // Actions never change, so selecting them doesn't cause extra renders.
@@ -21,8 +20,8 @@ export function SourceControls() {
 
   return (
     <div className={styles.controls}>
-      <div className={styles.segmented} role="radiogroup" aria-label="Data source">
-        {SOURCES.map(({ kind, label }) => (
+      <div className={styles.segmented} role="radiogroup" aria-label={t.source.group}>
+        {SOURCES.map((kind) => (
           <button
             key={kind}
             type="button"
@@ -31,13 +30,13 @@ export function SourceControls() {
             className={styles.segment}
             onClick={() => setSource(kind)}
           >
-            {label}
+            {t.source[kind]}
           </button>
         ))}
       </div>
 
       <label className={styles.rate} data-disabled={!simActive}>
-        <span>Rate</span>
+        <span>{t.source.rate}</span>
         <input
           type="range"
           min={SIM_MIN_RATE}
@@ -56,9 +55,9 @@ export function SourceControls() {
         className={styles.dropButton}
         onClick={requestDrop}
         disabled={!canDrop}
-        title="Simulate a network drop to watch the automatic reconnect"
+        title={t.source.dropHint}
       >
-        Drop connection
+        {t.source.drop}
       </button>
     </div>
   );

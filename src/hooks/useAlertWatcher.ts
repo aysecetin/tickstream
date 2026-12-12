@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { findTriggered } from "@/lib/alerts/alerts";
 import { formatPrice } from "@/lib/format";
 import { rehydrateAlertStore, useAlertStore } from "@/store/alert-store";
+import { messages } from "@/store/locale-store";
 import { selectStaleSince, useTickerStore } from "@/store/ticker-store";
 
 /**
@@ -45,8 +46,9 @@ function notify(hits: ReadonlyArray<{ id: string; price: number }>, alerts: Retu
       const a = alerts.find((x) => x.id === hit.id);
       if (!a) continue;
       const pair = a.productId.replace("-", "/");
-      new Notification(`${pair} ${a.direction === "above" ? "rose above" : "fell below"} ${formatPrice(a.target)}`, {
-        body: `Now ${formatPrice(hit.price)} · Tickstream (demo, live Coinbase prices)`,
+      const t = messages().toasts;
+      new Notification(t.alert[a.direction](pair, formatPrice(a.target)), {
+        body: t.notification(formatPrice(hit.price)),
         tag: a.id,
       });
     }

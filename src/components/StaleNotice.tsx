@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { selectStaleSince, useTickerStore } from "@/store/ticker-store";
+import { useT } from "@/store/locale-store";
 import styles from "./Dashboard.module.css";
 
 const GRACE_SECONDS = 2;
@@ -22,6 +23,7 @@ export function staleNoticeSeconds(staleSince: number | null, now: number): numb
  * screen, until it's back. Runs a 1 s timer only while stale.
  */
 export function StaleNotice() {
+  const t = useT();
   const staleSince = useTickerStore(selectStaleSince);
   // The clock is only read inside the timer, never during render (Next.js prerender).
   const [now, setNow] = useState(0);
@@ -40,8 +42,7 @@ export function StaleNotice() {
   if (seconds === null) return null;
   return (
     <p className={styles.staleNotice} role="status">
-      Prices paused: last live update {seconds}s ago. Showing the last known values until the
-      connection is back.
+      {t.notices.stale(seconds)}
     </p>
   );
 }

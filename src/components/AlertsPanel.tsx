@@ -6,6 +6,7 @@ import { formatPrice } from "@/lib/format";
 import { parseAmount } from "@/lib/trade/fill";
 import { useAlertStore } from "@/store/alert-store";
 import { useTickerStore } from "@/store/ticker-store";
+import { useT } from "@/store/locale-store";
 import styles from "./AlertsPanel.module.css";
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -28,6 +29,7 @@ function usePermission(): [Permission, (p: Permission) => void] {
  * Alerts are checked by useAlertWatcher (mounted in the Dashboard), not here.
  */
 export function AlertsPanel() {
+  const t = useT();
   const productId = useTickerStore((s) => s.selectedProductId);
   const price = useTickerStore((s) => s.rows[productId]?.price ?? null);
   const live = useTickerStore((s) => s.source === "coinbase");
@@ -53,7 +55,7 @@ export function AlertsPanel() {
   const triggered = alerts.filter((a) => a.triggered);
   const target = parseAmount(text);
   // Validate as the user types only after a first submit attempt: no red text while typing.
-  const error = validateAlert(direction, target, live ? price : null, active.length);
+  const error = validateAlert(direction, target, live ? price : null, active.length, t.problems.alert);
   const showError = submitted && text.trim() !== "" ? error : null;
 
   const submit = (e: React.FormEvent) => {
@@ -80,23 +82,23 @@ export function AlertsPanel() {
     <section id="alerts" className={styles.panel} aria-labelledby="alerts-title">
       <header className={styles.header}>
         <h2 id="alerts-title" className={styles.title}>
-          Price alerts
+          {t.alerts.title}
         </h2>
-        {active.length > 0 && <span className={styles.count}>{active.length} active</span>}
+        {active.length > 0 && <span className={styles.count}>{t.alerts.active(active.length)}</span>}
       </header>
 
       {live ? (
         <form className={styles.form} onSubmit={submit} noValidate>
-          <div className={styles.sides} role="group" aria-label="Alert when the price is">
+          <div className={styles.sides} role="group" aria-label={t.alerts.when}>
             <button type="button" aria-pressed={direction === "above"} onClick={() => setDirection("above")}>
-              Above
+              {t.alerts.above}
             </button>
             <button type="button" aria-pressed={direction === "below"} onClick={() => setDirection("below")}>
-              Below
+              {t.alerts.below}
             </button>
           </div>
           <label htmlFor={inputId} className={styles.srOnly}>
-            Alert price for {base}/{quote}
+            {t.alerts.priceFor(`${base}/${quote}`)}
           </label>
           <input
             id={inputId}
@@ -104,17 +106,17 @@ export function AlertsPanel() {
             type="text"
             inputMode="decimal"
             autoComplete="off"
-            placeholder={price !== null ? formatPrice(price).replace(/,/g, "") : "Price"}
+            placeholder={price !== null ? formatPrice(price).replace(/,/g, "") : t.alerts.price}
             value={text}
             aria-invalid={showError !== null}
             aria-describedby={showError ? errorId : undefined}
             onChange={(e) => setText(e.target.value)}
           />
           <button type="submit" className={styles.add}>
-            Add
+            {t.alerts.add}
           </button>
           <p className={styles.hint}>
-            {base}/{quote} now {price !== null ? formatPrice(price) : "—"}
+            {t.alerts.now(`${base}/${quote}`, price !== null ? formatPrice(price) : "—")}
           </p>
           {showError && (
             <p id={errorId} className={styles.error} role="alert">
@@ -124,9 +126,9 @@ export function AlertsPanel() {
         </form>
       ) : (
         <div className={styles.message}>
-          <p>Alerts watch live Coinbase prices, so they&apos;re paused while prices are simulated.</p>
+          <p>{t.alerts.offline}</p>
           <button type="button" className={styles.secondary} onClick={() => setSource("coinbase")}>
-            Switch to Coinbase (live)
+            {t.common.switchToLive}
           </button>
         </div>
       )}
@@ -140,13 +142,13 @@ export function AlertsPanel() {
               </span>
               <span className={styles.status}>
                 {a.triggered
-                  ? `Hit ${time.format(a.triggered.at)} at ${formatPrice(a.triggered.price)}`
-                  : `set at ${formatPrice(a.createdPrice)}`}
+                  ? t.alerts.hit(time.format(a.triggered.at), formatPrice(a.triggered.price))
+                  : t.alerts.setAt(formatPrice(a.createdPrice))}
               </span>
               <button
                 type="button"
                 className={styles.remove}
-                aria-label={`Remove alert ${a.productId} ${a.direction} ${a.target}`}
+                aria-label={t.alerts.remove(a.productId, a.direction, a.target)}
                 onClick={() => remove(a.id)}
               >
                 ×
@@ -155,29 +157,29 @@ export function AlertsPanel() {
           ))}
         </ul>
       ) : (
-        <p className={styles.empty}>No alerts yet. Pick Above or Below and a price for the selected pair.</p>
+        <p className={styles.empty}>{t.alerts.empty}</p>
       )}
 
       <div className={styles.footer}>
         {permission === "unsupported" ? (
-          <span>Notices show on this page while it&apos;s open.</span>
+          <span>{t.alerts.onPage}</span>
         ) : permission === "denied" ? (
-          <span>Browser notifications are blocked for this site; notices show on this page.</span>
+          <span>{t.alerts.blocked}</span>
         ) : browserNotify && permission === "granted" ? (
           <span>
-            Browser notifications on ·{" "}
+            {t.alerts.on}{" "}
             <button type="button" className={styles.link} onClick={() => setBrowserNotify(false)}>
-              Turn off
+              {t.alerts.turnOff}
             </button>
           </span>
         ) : (
           <button type="button" className={styles.link} onClick={enableNotifications}>
-            Also notify me with a browser notification
+            {t.alerts.enable}
           </button>
         )}
         {triggered.length > 0 && (
           <button type="button" className={styles.link} onClick={clearTriggered}>
-            Clear triggered
+            {t.alerts.clear}
           </button>
         )}
       </div>

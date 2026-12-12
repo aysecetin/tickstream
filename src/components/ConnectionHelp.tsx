@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTickerStore } from "@/store/ticker-store";
+import { useT } from "@/store/locale-store";
 import styles from "./Dashboard.module.css";
 
 /** After this long without a live connection, tell the user and offer the simulator. */
@@ -13,6 +14,7 @@ const UNREACHABLE_AFTER_MS = 5_000;
  * While the connection is live, this component runs no timer.
  */
 export function ConnectionHelp() {
+  const t = useT();
   const offlineSince = useTickerStore((s) => (s.source === "coinbase" ? s.offlineSince : null));
   const setSource = useTickerStore((s) => s.setSource);
 
@@ -29,11 +31,10 @@ export function ConnectionHelp() {
   return (
     <div className={styles.notice} role="alert">
       <span>
-        Can&apos;t reach Coinbase right now. Still retrying automatically; you can explore the
-        app with simulated data meanwhile.
+        {t.notices.unreachable}
       </span>
       <button type="button" className={styles.noticeButton} onClick={() => setSource("simulator")}>
-        Switch to simulator
+        {t.notices.toSimulator}
       </button>
     </div>
   );

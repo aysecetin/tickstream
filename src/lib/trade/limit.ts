@@ -7,6 +7,7 @@
  * It fills at its limit price, when a live price touches it. A real exchange could fill a little
  * better on a gap; assuming the limit never flatters the result.
  */
+import { en } from "../i18n/en";
 import type { TradeSide } from "./fill";
 import { MIN_ORDER_USD } from "./fill";
 
@@ -68,23 +69,23 @@ export interface LimitContext {
  * The first problem with a new limit order, in words the user can act on, or null. An order that
  * would fill the moment it's placed isn't what "limit" means: say so (same rule as alerts).
  */
-export function validateLimit(ctx: LimitContext): string | null {
+export function validateLimit(ctx: LimitContext, text = en.problems.limit): string | null {
   const { side, price, base, currentPrice } = ctx;
-  if (currentPrice === null) return "Waiting for a live price for this pair.";
-  if (price === null) return "Enter a limit price.";
-  if (price <= 0) return "Enter a limit price greater than zero.";
-  if (base === null) return "Enter an amount, e.g. 250 or 0.01.";
+  if (currentPrice === null) return text.waiting;
+  if (price === null) return text.noPrice;
+  if (price <= 0) return text.pricePositive;
+  if (base === null) return text.noAmount;
   if (side === "buy" && price >= currentPrice) {
-    return "A buy limit goes below the current price. To buy now, use a market order.";
+    return text.buyTooHigh;
   }
   if (side === "sell" && price <= currentPrice) {
-    return "A sell limit goes above the current price. To sell now, use a market order.";
+    return text.sellTooLow;
   }
-  if (base <= 0) return "Enter an amount greater than zero.";
-  if (base * price < MIN_ORDER_USD) return `Minimum order is $${MIN_ORDER_USD}.`;
-  if (side === "buy" && base * price > ctx.availableUsd + 1e-9) return "Not enough available USD.";
-  if (side === "sell" && base > ctx.availableBase + 1e-12) return `Not enough available ${ctx.baseSymbol}.`;
-  if (ctx.openCount >= MAX_OPEN_ORDERS) return `You can have up to ${MAX_OPEN_ORDERS} open orders.`;
+  if (base <= 0) return text.amountPositive;
+  if (base * price < MIN_ORDER_USD) return text.minimum(MIN_ORDER_USD);
+  if (side === "buy" && base * price > ctx.availableUsd + 1e-9) return text.noUsd;
+  if (side === "sell" && base > ctx.availableBase + 1e-12) return text.noCoin(ctx.baseSymbol);
+  if (ctx.openCount >= MAX_OPEN_ORDERS) return text.tooMany(MAX_OPEN_ORDERS);
   return null;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useT } from "@/store/locale-store";
 import styles from "./FirstVisit.module.css";
 
 /**
@@ -8,6 +9,7 @@ import styles from "./FirstVisit.module.css";
  * Gone while the panel is on screen, where it would only cover the panel's own buttons.
  */
 export function MobileTradeBar() {
+  const t = useT();
   const [atTrade, setAtTrade] = useState(false);
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export function MobileTradeBar() {
   return (
     <div className={styles.bar}>
       <a className={styles.barLink} href="#trade">
-        Buy / Sell
+        {t.mobileBar}
       </a>
     </div>
   );

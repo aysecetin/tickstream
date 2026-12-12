@@ -6,6 +6,7 @@ import { type AmountUnit, parseAmount, type TradeSide } from "@/lib/trade/fill";
 import { availableBalance, limitBaseAmount, validateLimit } from "@/lib/trade/limit";
 import { selectStaleSince, useTickerStore } from "@/store/ticker-store";
 import { useTradeStore } from "@/store/trade-store";
+import { useT } from "@/store/locale-store";
 import styles from "./OrderTicket.module.css";
 
 const coins = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
@@ -15,6 +16,7 @@ const coins = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
  * starts an empty form. Needs a live price, not the order book: nothing fills at placement.
  */
 export function LimitForm({ productId, side }: { productId: string; side: TradeSide }) {
+  const t = useT();
   const [base, quote] = productId.split("-") as [string, string];
   const stale = useTickerStore((s) => selectStaleSince(s) !== null);
   const current = useTickerStore((s) => (s.source === "coinbase" ? (s.rows[productId]?.price ?? null) : null));
@@ -49,7 +51,7 @@ export function LimitForm({ productId, side }: { productId: string; side: TradeS
     openCount: openOrders.length,
   };
   const touched = priceText.trim() !== "" && amountText.trim() !== "";
-  const error = ready && touched ? validateLimit(context) : null;
+  const error = ready && touched ? validateLimit(context, t.problems.limit) : null;
   const canReview = ready && touched && error === null && size !== null;
 
   /** 25/50/75/100% of what's available, in the unit shown. */
@@ -90,28 +92,27 @@ export function LimitForm({ productId, side }: { productId: string; side: TradeS
     return (
       <div className={styles.review}>
         <p className={styles.reviewTitle}>
-          Limit {side} · {coins.format(size)} {base}
+          {t.limit.title[side]} · {coins.format(size)} {base}
         </p>
         <dl className={styles.estimate}>
           <div>
-            <dt>Limit price</dt>
+            <dt>{t.limit.limitPrice}</dt>
             <dd>{formatPrice(price)}</dd>
           </div>
           <div>
-            <dt>{pay ? "Total cost" : "Total received"}</dt>
+            <dt>{pay ? t.limit.totalCost : t.limit.totalReceived}</dt>
             <dd>{formatUsd(size * price)}</dd>
           </div>
         </dl>
         <p className={styles.muted}>
-          Play money only. Fills at {formatPrice(price)} when the live price {pay ? "falls" : "rises"} to it, and only
-          while this page is open.
+          {t.limit.note[side](formatPrice(price))}
         </p>
         <div className={styles.reviewActions}>
           <button type="button" className={styles.secondary} onClick={() => setStep("edit")}>
-            Back
+            {t.common.back}
           </button>
           <button type="button" className={pay ? styles.primaryBuy : styles.primarySell} onClick={confirm}>
-            Place limit {side}
+            {t.limit.place[side]}
           </button>
         </div>
       </div>
@@ -122,8 +123,8 @@ export function LimitForm({ productId, side }: { productId: string; side: TradeS
     <>
       <div className={styles.field}>
         <div className={styles.labelRow}>
-          <label htmlFor={priceId}>Limit price ({quote})</label>
-          {current !== null && <span>now {formatPrice(current)}</span>}
+          <label htmlFor={priceId}>{t.limit.price(quote)}</label>
+          {current !== null && <span>{t.limit.now(formatPrice(current))}</span>}
         </div>
         <input
           id={priceId}
@@ -131,7 +132,7 @@ export function LimitForm({ productId, side }: { productId: string; side: TradeS
           type="text"
           inputMode="decimal"
           autoComplete="off"
-          placeholder={pay ? "below the current price" : "above the current price"}
+          placeholder={pay ? t.limit.below : t.limit.above}
           value={priceText}
           disabled={!ready}
           onChange={edited(setPriceText)}
@@ -141,7 +142,7 @@ export function LimitForm({ productId, side }: { productId: string; side: TradeS
       <div className={styles.field}>
         <div className={styles.labelRow}>
           <label htmlFor={amountId}>
-            {pay ? (unit === "quote" ? "Spend" : "Buy") : "Sell"} ({unit === "quote" ? quote : base})
+            {pay ? (unit === "quote" ? t.common.spend : t.common.buy) : t.common.sell} ({unit === "quote" ? quote : base})
           </label>
           <button
             type="button"
@@ -151,7 +152,7 @@ export function LimitForm({ productId, side }: { productId: string; side: TradeS
               setAmountText("");
             }}
           >
-            Enter in {unit === "quote" ? base : quote}
+            {t.common.enterIn(unit === "quote" ? base : quote)}
           </button>
         </div>
         <input
@@ -160,7 +161,7 @@ export function LimitForm({ productId, side }: { productId: string; side: TradeS
           type="text"
           inputMode="decimal"
           autoComplete="off"
-          placeholder={unit === "quote" ? "e.g. 250" : "e.g. 0.01"}
+          placeholder={t.common.amountExample(unit === "quote" ? "250" : "0.01")}
           value={amountText}
           disabled={!ready}
           aria-invalid={error !== null}
@@ -170,19 +171,19 @@ export function LimitForm({ productId, side }: { productId: string; side: TradeS
         <div className={styles.quick}>
           {[0.25, 0.5, 0.75, 1].map((f) => (
             <button key={f} type="button" disabled={!ready} onClick={() => fill(f)}>
-              {f === 1 ? "Max" : `${f * 100}%`}
+              {f === 1 ? t.common.max : `${f * 100}%`}
             </button>
           ))}
         </div>
       </div>
 
       <p className={styles.available}>
-        Available: <strong>{pay ? formatUsd(availableUsd) : `${coins.format(availableBase)} ${base}`}</strong>
+        {t.common.available} <strong>{pay ? formatUsd(availableUsd) : `${coins.format(availableBase)} ${base}`}</strong>
       </p>
 
       {!ready && (
         <p className={styles.waiting} role="status">
-          {stale ? "Paused: no connection. Orders need a live price." : "Waiting for a live price…"}
+          {stale ? t.limit.paused : t.limit.waiting}
         </p>
       )}
       {error && (
@@ -197,12 +198,12 @@ export function LimitForm({ productId, side }: { productId: string; side: TradeS
         disabled={!canReview}
         onClick={() => setStep("review")}
       >
-        Review limit {side}
+        {t.limit.review[side]}
       </button>
 
       {placed && (
         <p className={styles.success} role="status">
-          Limit order placed. It&apos;s listed under open orders.
+          {t.limit.placed}
         </p>
       )}
     </>

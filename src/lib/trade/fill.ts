@@ -6,6 +6,8 @@
  * which is also what a real exchange UI shows before you confirm.
  */
 
+import { en } from "../i18n/en";
+
 export type TradeSide = "buy" | "sell";
 /** What the amount the user typed is measured in: quote = USD, base = the coin (BTC). */
 export type AmountUnit = "quote" | "base";
@@ -100,17 +102,17 @@ export interface OrderContext {
  * Market availability (book syncing, connection lost, simulator) is handled by the panel
  * before this runs: those disable the whole form, not just the button.
  */
-export function validateOrder(ctx: OrderContext): string | null {
+export function validateOrder(ctx: OrderContext, text = en.problems.order): string | null {
   const { side, amount, estimate, usdBalance, baseBalance, baseSymbol } = ctx;
-  if (amount === null) return "Enter a number, e.g. 250 or 0.01.";
-  if (amount <= 0) return "Enter an amount greater than zero.";
-  if (!estimate.complete) return "Not enough liquidity in the order book for this amount.";
-  if (estimate.quote < MIN_ORDER_USD) return `Minimum order is $${MIN_ORDER_USD}.`;
+  if (amount === null) return text.notNumber;
+  if (amount <= 0) return text.notPositive;
+  if (!estimate.complete) return text.liquidity;
+  if (estimate.quote < MIN_ORDER_USD) return text.minimum(MIN_ORDER_USD);
   if (side === "buy" && estimate.quote > usdBalance + 1e-9) {
-    return "Not enough USD in your simulated balance.";
+    return text.noUsd;
   }
   if (side === "sell" && estimate.base > baseBalance + 1e-12) {
-    return `Not enough ${baseSymbol} in your simulated balance.`;
+    return text.noCoin(baseSymbol);
   }
   return null;
 }
