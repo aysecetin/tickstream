@@ -16,6 +16,7 @@ const orderBookStatus = (page: Page) =>
   page.getByRole("region", { name: /Order book/ }).getByRole("status");
 const tradePanel = (page: Page) => page.getByRole("region", { name: "Simulated trading" });
 const portfolio = (page: Page) => page.getByRole("region", { name: "Simulated portfolio" });
+const summary = (page: Page) => page.getByRole("region", { name: "Portfolio summary" });
 const tradeHistory = (page: Page) => page.getByRole("region", { name: "Trade history" });
 
 test("streams live prices into the watchlist", async ({ page }) => {
@@ -58,12 +59,12 @@ test("a simulated buy fills against the book and shows up in the portfolio", asy
 
   const holdings = portfolio(page);
   await expect(holdings.getByRole("listitem").filter({ hasText: "BTC" })).toBeVisible();
-  await expect(holdings).toContainText("$9,000.00"); // cash left
+  await expect(summary(page)).toContainText("$9,000.00"); // cash left
 
   // The play-money account survives a reload.
   await page.reload();
   await expect(portfolio(page).getByRole("listitem").filter({ hasText: "BTC" })).toBeVisible();
-  await expect(portfolio(page)).toContainText("$9,000.00");
+  await expect(summary(page)).toContainText("$9,000.00");
 });
 
 test("trade history lists buys and sells with realized P&L and exports them as CSV", async ({ page }) => {
@@ -193,7 +194,7 @@ test("a limit order reserves funds, survives a reload and fills when the live pr
   await ticket.getByRole("button", { name: "Place limit buy" }).click();
   await expect(open.getByRole("listitem")).toHaveCount(1);
   await expect(ticket).toContainText("$9,000.00"); // the rest is reserved
-  await expect(portfolio(page)).toContainText("$10,000.00"); // nothing has moved yet
+  await expect(summary(page)).toContainText("$10,000.00"); // nothing has moved yet
 
   await page.reload();
   await expect(open.getByRole("listitem")).toContainText("@ 49,000.00");
@@ -204,7 +205,7 @@ test("a limit order reserves funds, survives a reload and fills when the live pr
   await expect(open).toHaveCount(0);
   await expect(tradeHistory(page).locator("tbody tr")).toContainText("Buy · limit");
   await expect(portfolio(page).getByRole("listitem").filter({ hasText: "BTC" })).toBeVisible();
-  await expect(portfolio(page)).toContainText("$9,000.00");
+  await expect(summary(page)).toContainText("$9,000.00");
 
   // A sell limit can be cancelled, which frees the coins again.
   await ticket.getByRole("group", { name: "Order type" }).getByRole("button", { name: "Limit" }).click();
@@ -278,4 +279,24 @@ test("the order book is built in a Worker, with a main-thread fallback (?bookWor
   await expect(orderBookStatus(page)).toHaveText("Live");
   expect(await page.evaluate(() => window.__tickstreamBook?.mode)).toBe("main");
   await expect(page.getByRole("region", { name: /Order book/ })).toContainText("40 price levels held");
+});
+
+test("the portfolio summary and trade buttons fit on the first screen; performance opens on click", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(orderBookStatus(page)).toHaveText("Live");
+  const sides = tradePanel(page).getByRole("group", { name: "Order side" });
+  await expect(summary(page)).toBeInViewport({ ratio: 1 });
+  await expect(sides.getByRole("button", { name: "Buy" })).toBeInViewport({ ratio: 1 });
+  await expect(sides.getByRole("button", { name: "Sell" })).toBeInViewport({ ratio: 1 });
+
+  const perf = page.getByRole("region", { name: "Performance" });
+  await expect(perf).toContainText(/\d+ msg\/s.*ms latency.*\d+ FPS/);
+  await expect(perf.getByText("Renders / message")).toBeHidden();
+  await perf.locator("summary").click();
+  await expect(perf.getByText("Renders / message")).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await perf.locator("summary").click();
+  expect((await perf.locator("summary").boundingBox())!.height).toBeLessThan(40); // one line
 });

@@ -69,13 +69,25 @@ export function PerfPanel() {
 
   return (
     <section className={styles.panel} aria-label="Performance">
-      {stats.map((s) => (
-        <div key={s.label} className={styles.stat}>
-          <div className={styles.label}>{s.label}</div>
-          <div className={styles.value}>{s.value}</div>
-          <div className={styles.hint}>{s.hint}</div>
+      <details>
+        <summary className={styles.summary}>
+          <span className={styles.name}>Performance</span>
+          <span>{fmt(snap?.msgPerSec ?? null)} msg/s</span>
+          <span>
+            {fmt(snap?.latencyAvgMs ?? null, 1)} ms <span className={styles.wide}>latency</span>
+          </span>
+          <span>{fmt(snap?.fps ?? null)} FPS</span>
+        </summary>
+        <div className={styles.grid}>
+          {stats.map((s) => (
+            <div key={s.label} className={styles.stat}>
+              <div className={styles.label}>{s.label}</div>
+              <div className={styles.value}>{s.value}</div>
+              <div className={styles.hint}>{s.hint}</div>
+            </div>
+          ))}
         </div>
-      ))}
+      </details>
     </section>
   );
 }
