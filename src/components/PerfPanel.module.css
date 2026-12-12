@@ -1,11 +1,50 @@
 .panel {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)); /* 8 stats: no empty cell */
-  gap: 1px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   border: 1px solid #1f242b;
   border-radius: 10px;
   overflow: hidden;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* The native disclosure triangle goes away with display: flex, so draw one. */
+.summary::before {
+  content: "▸";
+  margin-right: -8px;
+  color: var(--muted);
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] > .summary::before {
+  content: "▾";
+}
+
+.summary:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: -2px;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)); /* 8 stats: no empty cell */
+  gap: 1px;
+  border-top: 1px solid #1f242b;
   background: #1f242b; /* 1px gap acts as cell borders */
 }
 
@@ -36,7 +75,17 @@
 }
 
 @media (max-width: 640px) {
-  .panel {
+  /* The closed summary stays on one line down to 375px. */
+  .summary {
+    gap: 4px 12px;
+    font-size: 12px;
+  }
+
+  .wide {
+    display: none;
+  }
+
+  .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

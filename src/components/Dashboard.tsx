@@ -13,7 +13,7 @@ import { StaleNotice } from "./StaleNotice";
 import { MarketPanels } from "./MarketPanels";
 import { Navbar } from "./Navbar";
 import { PerfPanel } from "./PerfPanel";
-import { PortfolioPanel } from "./PortfolioPanel";
+import { PortfolioPanel, PortfolioSummary } from "./PortfolioPanel";
 import { SourceControls } from "./SourceControls";
 import { TradeHistoryPanel } from "./TradeHistoryPanel";
 import styles from "./Dashboard.module.css";
@@ -42,6 +42,7 @@ export function Dashboard() {
         <StaleNotice />
         <div className={styles.workspace}>
           <div className={styles.primary}>
+            <PortfolioSummary />
             <div id="markets">
               <Watchlist />
             </div>
@@ -50,8 +51,9 @@ export function Dashboard() {
           </div>
           <div className={styles.side}>
             <DetailPanel />
-            <AlertsPanel />
-            <MarketPanels />
+            <MarketPanels>
+              <AlertsPanel />
+            </MarketPanels>
           </div>
         </div>
         <AboutSection />

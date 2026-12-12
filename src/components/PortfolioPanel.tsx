@@ -53,35 +53,38 @@ function PositionRow({ coin }: { coin: string }) {
   );
 }
 
-/** Total value and return. Re-renders only when the total itself changes. */
-function Summary() {
+/**
+ * Total value, return and cash, shown above the watchlist. Re-renders only when the total
+ * itself changes.
+ */
+export function PortfolioSummary() {
   const balances = useTradeStore((s) => s.balances);
-  const realized = useTradeStore((s) => s.realizedPnl);
-  const incomplete = useTradeStore((s) => s.realizedIncomplete);
   const equity = useTickerStore((s) => totalEquity(balances, (coin) => realPrice(s, coin)));
+  const stale = useTickerStore((s) => selectStaleSince(s) !== null);
   const change = equity === null ? null : equity - STARTING_USD;
 
   return (
-    <dl className={styles.summary}>
-      <div>
-        <dt>Total value</dt>
-        <dd className={styles.live}>{equity !== null ? formatUsd(equity) : "—"}</dd>
-      </div>
-      <div>
-        <dt>Total return</dt>
-        <dd className={`${styles.live} ${tone(change) ?? ""}`}>
-          {change !== null ? `${formatSignedUsd(change)} (${formatPct((change / STARTING_USD) * 100)})` : "—"}
-        </dd>
-      </div>
-      <div>
-        <dt>Realized P&amp;L{incomplete ? " *" : ""}</dt>
-        <dd className={tone(realized)}>{formatSignedUsd(realized)}</dd>
-      </div>
-      <div>
-        <dt>Cash</dt>
-        <dd>{formatUsd(balances.USD ?? 0)}</dd>
-      </div>
-    </dl>
+    <section className={styles.overview} aria-label="Portfolio summary" data-stale={stale}>
+      <dl className={styles.summary}>
+        <div>
+          <dt>Total value</dt>
+          <dd className={styles.live}>{equity !== null ? formatUsd(equity) : "—"}</dd>
+        </div>
+        <div>
+          <dt>Total return</dt>
+          <dd className={`${styles.live} ${tone(change) ?? ""}`}>
+            {change !== null ? `${formatSignedUsd(change)} (${formatPct((change / STARTING_USD) * 100)})` : "—"}
+          </dd>
+        </div>
+        <div>
+          <dt>Cash</dt>
+          <dd>{formatUsd(balances.USD ?? 0)}</dd>
+        </div>
+      </dl>
+      <a className={styles.more} href="#portfolio">
+        Simulated portfolio ↓
+      </a>
+    </section>
   );
 }
 
@@ -92,6 +95,7 @@ function Summary() {
 export function PortfolioPanel() {
   const balances = useTradeStore((s) => s.balances);
   const costBasis = useTradeStore((s) => s.costBasis);
+  const realized = useTradeStore((s) => s.realizedPnl);
   const incomplete = useTradeStore((s) => s.realizedIncomplete);
   const simulator = useTickerStore((s) => s.source === "simulator");
   const stale = useTickerStore((s) => selectStaleSince(s) !== null);
@@ -116,7 +120,9 @@ export function PortfolioPanel() {
         </p>
       )}
 
-      <Summary />
+      <p className={styles.realized}>
+        Realized P&amp;L{incomplete ? " *" : ""} <strong className={tone(realized)}>{formatSignedUsd(realized)}</strong>
+      </p>
 
       {coins.length === 0 ? (
         <p className={styles.empty}>No holdings yet. Coins you buy in the Trade panel appear here.</p>
