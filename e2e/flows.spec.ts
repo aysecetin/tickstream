@@ -97,10 +97,10 @@ test("trade history lists buys and sells with realized P&L and exports them as C
   ]);
   expect(download.suggestedFilename()).toMatch(/^tickstream-trades-\d{4}-\d{2}-\d{2}\.csv$/);
   const lines = (await streamText(await download.createReadStream())).trimEnd().split("\r\n");
-  expect(lines[0]).toBe("time_utc,pair,side,amount,coin,avg_price_usd,total_usd,realized_pnl_usd");
+  expect(lines[0]).toBe("time_utc,pair,side,amount,coin,avg_price_usd,total_usd,realized_pnl_usd,order_type");
   expect(lines).toHaveLength(3);
-  expect(lines[1]).toMatch(/^\S+Z,BTC-USD,sell,0\.01,BTC,49975,499\.75,-0\.5$/);
-  expect(lines[2]).toMatch(/^\S+Z,BTC-USD,buy,[\d.]+,BTC,50025,1000,$/);
+  expect(lines[1]).toMatch(/^\S+Z,BTC-USD,sell,0\.01,BTC,49975,499\.75,-0\.5,market$/);
+  expect(lines[2]).toMatch(/^\S+Z,BTC-USD,buy,[\d.]+,BTC,50025,1000,,market$/);
 
   // The history is part of the saved account.
   await page.reload();
@@ -175,6 +175,48 @@ test("favorites stay on top, column headers sort, and both survive a reload", as
 
   await page.reload();
   await expect.poll(async () => (await names()).slice(0, 3)).toEqual(["SOL", "AAVE", "ADA"]);
+});
+
+test("a limit order reserves funds, survives a reload and fills when the live price reaches it", async ({ page }) => {
+  const ticket = tradePanel(page);
+  const open = ticket.getByRole("list", { name: "Open limit orders" });
+  await expect(orderBookStatus(page)).toHaveText("Live");
+  await ticket.getByRole("group", { name: "Order type" }).getByRole("button", { name: "Limit" }).click();
+
+  // BTC trades around $50,000: a buy limit above that would fill now, so it's refused.
+  await ticket.getByLabel("Limit price (USD)").fill("51000");
+  await ticket.getByLabel("Spend (USD)").fill("1000");
+  await expect(ticket.getByRole("alert")).toContainText("below the current price");
+
+  await ticket.getByLabel("Limit price (USD)").fill("49000");
+  await ticket.getByRole("button", { name: "Review limit buy" }).click();
+  await ticket.getByRole("button", { name: "Place limit buy" }).click();
+  await expect(open.getByRole("listitem")).toHaveCount(1);
+  await expect(ticket).toContainText("$9,000.00"); // the rest is reserved
+  await expect(portfolio(page)).toContainText("$10,000.00"); // nothing has moved yet
+
+  await page.reload();
+  await expect(open.getByRole("listitem")).toContainText("@ 49,000.00");
+  await expect(tradeHistory(page)).toContainText("No orders yet");
+
+  fake.setPrice("BTC-USD", 48_900);
+  await expect(page.getByText("Limit buy filled: BTC/USD at 49,000.00")).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await expect(tradeHistory(page).locator("tbody tr")).toContainText("Buy · limit");
+  await expect(portfolio(page).getByRole("listitem").filter({ hasText: "BTC" })).toBeVisible();
+  await expect(portfolio(page)).toContainText("$9,000.00");
+
+  // A sell limit can be cancelled, which frees the coins again.
+  await ticket.getByRole("group", { name: "Order type" }).getByRole("button", { name: "Limit" }).click();
+  await ticket.getByRole("group", { name: "Order side" }).getByRole("button", { name: "Sell" }).click();
+  await ticket.getByLabel("Limit price (USD)").fill("60000");
+  await ticket.getByRole("button", { name: "Max" }).click();
+  await ticket.getByRole("button", { name: "Review limit sell" }).click();
+  await ticket.getByRole("button", { name: "Place limit sell" }).click();
+  await expect(ticket).toContainText("Available: 0 BTC");
+  await open.getByRole("button", { name: /Cancel sell/ }).click();
+  await expect(open).toHaveCount(0);
+  await expect(ticket).not.toContainText("Available: 0 BTC");
 });
 
 test("validation refuses an order larger than the balance", async ({ page }) => {

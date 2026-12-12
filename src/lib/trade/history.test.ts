@@ -16,15 +16,15 @@ const sell: HistoryOrder = { ...buy, id: 2, side: "sell", base: 0.02, quote: 110
 
 describe("trade history CSV", () => {
   it("writes a header and one plain-number row per order, CRLF line ends", () => {
-    expect(ordersToCsv([sell, buy])).toBe(
-      "time_utc,pair,side,amount,coin,avg_price_usd,total_usd,realized_pnl_usd\r\n" +
-        "2026-12-09T08:30:00.000Z,BTC-USD,sell,0.02,BTC,55000,1100,100\r\n" +
-        "2026-12-09T08:30:00.000Z,BTC-USD,buy,0.02,BTC,50000,1000,\r\n",
+    expect(ordersToCsv([sell, { ...buy, type: "limit" }])).toBe(
+      "time_utc,pair,side,amount,coin,avg_price_usd,total_usd,realized_pnl_usd,order_type\r\n" +
+        "2026-12-09T08:30:00.000Z,BTC-USD,sell,0.02,BTC,55000,1100,100,market\r\n" +
+        "2026-12-09T08:30:00.000Z,BTC-USD,buy,0.02,BTC,50000,1000,,limit\r\n",
     );
   });
 
   it("an empty history is just the header", () => {
-    expect(ordersToCsv([])).toBe("time_utc,pair,side,amount,coin,avg_price_usd,total_usd,realized_pnl_usd\r\n");
+    expect(ordersToCsv([])).toBe("time_utc,pair,side,amount,coin,avg_price_usd,total_usd,realized_pnl_usd,order_type\r\n");
   });
 
   it("keeps small prices and losses exact, and rounds USD to cents", () => {
@@ -37,7 +37,7 @@ describe("trade history CSV", () => {
       realized: -3.456,
     };
     expect(ordersToCsv([shib]).split("\r\n")[1]).toBe(
-      "2026-12-09T08:30:00.000Z,SHIB-USD,sell,1000000,SHIB,0.00001234,12.35,-3.46",
+      "2026-12-09T08:30:00.000Z,SHIB-USD,sell,1000000,SHIB,0.00001234,12.35,-3.46,market",
     );
   });
 
@@ -45,7 +45,7 @@ describe("trade history CSV", () => {
     const oldSave = { ...sell, realized: undefined };
     const unknownCost = { ...sell, realized: null };
     for (const o of [oldSave, unknownCost]) {
-      expect(ordersToCsv([o]).split("\r\n")[1]?.endsWith(",unknown")).toBe(true);
+      expect(ordersToCsv([o]).split("\r\n")[1]?.endsWith(",unknown,market")).toBe(true);
     }
   });
 

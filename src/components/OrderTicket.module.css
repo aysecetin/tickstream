@@ -65,6 +65,39 @@
   color: var(--down);
 }
 
+.types {
+  display: flex;
+  gap: 4px;
+}
+
+.types button {
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.types button[aria-pressed="true"] {
+  color: var(--fg);
+  background: #11151a;
+  border-color: #2a313a;
+}
+
+.types button:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .field {
   display: grid;
   gap: 6px;

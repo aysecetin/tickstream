@@ -128,7 +128,9 @@ export function TradeHistoryPanel() {
                       <time dateTime={new Date(o.at).toISOString()}>{when.format(o.at)}</time>
                     </td>
                     <td>{o.productId.replace("-", "/")}</td>
-                    <td className={o.side === "buy" ? styles.up : styles.down}>{o.side === "buy" ? "Buy" : "Sell"}</td>
+                    <td className={o.side === "buy" ? styles.up : styles.down}>{o.side === "buy" ? "Buy" : "Sell"}
+                      {o.type === "limit" && <span className={styles.muted}> · limit</span>}
+                    </td>
                     <td>
                       {coins.format(o.base)} {o.productId.split("-")[0]}
                     </td>
