@@ -144,6 +144,39 @@ test("the chart range buttons refetch candles of the right size and relabel the 
   await expect(chart.getByRole("img", { name: "ETH price over the last hour" })).toBeVisible();
 });
 
+test("favorites stay on top, column headers sort, and both survive a reload", async ({ page }) => {
+  const names = () => watchlist(page).locator("button[data-product-id]").evaluateAll((els) =>
+    els.map((el) => (el as HTMLElement).dataset.productId!.split("-")[0]),
+  );
+  await expect(pairRow(page, "BTC")).toContainText("$");
+  expect((await names()).slice(0, 3)).toEqual(["BTC", "ETH", "SOL"]);
+
+  // Starring moves a pair to the top without selecting it.
+  await watchlist(page).getByRole("button", { name: "Favorite SOL" }).click();
+  await expect.poll(async () => (await names())[0]).toBe("SOL");
+  await expect(watchlist(page).getByRole("button", { name: "Favorite SOL" })).toHaveAttribute("aria-pressed", "true");
+  await expect(pairRow(page, "BTC").locator("button[data-product-id]")).toHaveAttribute("aria-current", "true");
+
+  // Price: biggest first, then smallest first; the favorite stays on top either way.
+  const price = watchlist(page).getByRole("columnheader", { name: "Price" });
+  await price.getByRole("button").click();
+  await expect(price).toHaveAttribute("aria-sort", "descending");
+  await expect.poll(async () => (await names()).slice(0, 3)).toEqual(["SOL", "BTC", "ETH"]);
+  await price.getByRole("button").click();
+  await expect(price).toHaveAttribute("aria-sort", "ascending");
+  await expect.poll(async () => (await names()).slice(-2)).toEqual(["ETH", "BTC"]);
+
+  // ↓ follows the order on screen: from the favorite to the row under it.
+  await watchlist(page).getByRole("columnheader", { name: "Pair" }).getByRole("button").click();
+  await expect.poll(async () => (await names()).slice(0, 3)).toEqual(["SOL", "AAVE", "ADA"]);
+  await pairRow(page, "SOL").locator("button[data-product-id]").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(pairRow(page, "AAVE").locator("button[data-product-id]")).toBeFocused();
+
+  await page.reload();
+  await expect.poll(async () => (await names()).slice(0, 3)).toEqual(["SOL", "AAVE", "ADA"]);
+});
+
 test("validation refuses an order larger than the balance", async ({ page }) => {
   const ticket = tradePanel(page);
   await expect(orderBookStatus(page)).toHaveText("Live");

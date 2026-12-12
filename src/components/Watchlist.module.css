@@ -25,6 +25,50 @@
   border-bottom: 1px solid #1f242b;
 }
 
+/* The header button looks like the header text; the arrow keeps its space so columns don't jump. */
+.sortButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.sortButton:hover,
+.table th[aria-sort] {
+  color: var(--fg);
+}
+
+.arrow {
+  display: inline-block;
+  width: 1.2em;
+  text-align: right;
+  font-size: 9px;
+}
+
+.star {
+  padding: 0 8px 0 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.star[aria-pressed="true"] {
+  color: #f0b90b;
+}
+
+.sortButton:focus-visible,
+.star:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
 .table tbody tr {
   border-bottom: 1px solid #15191e;
 }
@@ -168,4 +212,33 @@
 .table[data-stale] tbody td:not(:first-child) {
   opacity: 0.45;
   transition: opacity 0.2s;
+}
+
+/* Phones: four columns, the stars and the sort arrow have to fit in ~335px without sideways scroll. */
+@media (max-width: 600px) {
+  .table {
+    font-size: 13px;
+  }
+
+  .table th,
+  .table td {
+    padding: 8px 4px;
+  }
+
+  .table th {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+
+  .table th:not([aria-sort]) .arrow {
+    display: none;
+  }
+
+  .arrow {
+    width: 0.9em;
+  }
+
+  .star {
+    padding-right: 4px;
+  }
 }
