@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useState } from "react";
-import { buildLinePath, type PricePoint } from "@/lib/chart/candles";
+import { buildLinePath, CHART_RANGES, type ChartRange, DEFAULT_RANGE, type PricePoint } from "@/lib/chart/candles";
 import { formatPct, formatPrice } from "@/lib/format";
 import { usePriceHistory } from "@/hooks/usePriceHistory";
 import { selectStaleSince, useTickerStore } from "@/store/ticker-store";
@@ -59,7 +59,8 @@ export function DetailPanel() {
   const productId = useTickerStore((s) => s.selectedProductId);
   const row = useTickerStore((s) => s.rows[productId]);
   const setSource = useTickerStore((s) => s.setSource);
-  const history = usePriceHistory(productId);
+  const [range, setRange] = useState<ChartRange>(DEFAULT_RANGE);
+  const history = usePriceHistory(productId, range);
   const stale = useTickerStore((s) => selectStaleSince(s) !== null);
   const lastTrade = useAgo(row?.exchangeTime);
   const [base, quote] = productId.split("-");
@@ -81,6 +82,22 @@ export function DetailPanel() {
         </div>
       </header>
 
+      {history.status !== "off" && (
+        <div className={styles.ranges} role="group" aria-label="Chart range">
+          {CHART_RANGES.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              className={styles.rangeButton}
+              aria-pressed={r.id === range.id}
+              onClick={() => setRange(r)}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {history.status === "off" ? (
         <div className={styles.message}>
           <p>Price history is real Coinbase data, so it&apos;s hidden while prices are simulated.</p>
@@ -90,7 +107,7 @@ export function DetailPanel() {
         </div>
       ) : history.status === "loading" ? (
         <div className={styles.placeholder} aria-busy="true">
-          Loading 24h history…
+          Loading {range.label} history…
         </div>
       ) : history.status === "error" ? (
         <div className={styles.message} role="alert">
@@ -100,9 +117,9 @@ export function DetailPanel() {
           </button>
         </div>
       ) : history.points.length < 2 ? (
-        <div className={styles.placeholder}>No trades in the last 24 hours.</div>
+        <div className={styles.placeholder}>No trades in the last {range.span}.</div>
       ) : (
-        <PriceLine points={history.points} label={`${base} price over the last 24 hours`} />
+        <PriceLine points={history.points} label={`${base} price over the last ${range.span}`} />
       )}
 
       <p className={styles.footnote}>
@@ -115,7 +132,7 @@ export function DetailPanel() {
             ) : (
               lastTrade && <>Last trade {lastTrade}</>
             )}
-            {(stale || lastTrade) && " · "}5-minute closes from Coinbase REST
+            {(stale || lastTrade) && " · "}{range.candle} closes from Coinbase REST
           </>
         )}
       </p>

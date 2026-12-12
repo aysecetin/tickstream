@@ -113,6 +113,37 @@ async function streamText(stream: NodeJS.ReadableStream): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+test("the chart range buttons refetch candles of the right size and relabel the chart", async ({ page }) => {
+  // The detail panel is named after the selected pair, so find it by its heading id.
+  const chart = page.locator('section[aria-labelledby="detail-title"]');
+  const ranges = chart.getByRole("group", { name: "Chart range" });
+  await expect(chart.getByRole("img", { name: "BTC price over the last 24 hours" })).toBeVisible();
+  await expect(ranges.getByRole("button", { name: "24H" })).toHaveAttribute("aria-pressed", "true");
+  await expect(chart).toContainText("5-minute closes");
+
+  await ranges.getByRole("button", { name: "1W" }).click();
+  await expect(chart.getByRole("img", { name: "BTC price over the last 7 days" })).toBeVisible();
+  await expect(ranges.getByRole("button", { name: "1W" })).toHaveAttribute("aria-pressed", "true");
+  await expect(ranges.getByRole("button", { name: "24H" })).toHaveAttribute("aria-pressed", "false");
+  await expect(chart).toContainText("hourly closes");
+
+  await ranges.getByRole("button", { name: "1H" }).click();
+  await expect(chart.getByRole("img", { name: "BTC price over the last hour" })).toBeVisible();
+  await expect(chart).toContainText("1-minute closes");
+
+  // Each range asked Coinbase for its own candle size and window (1 h = 60 one-minute candles).
+  const asked = fake.candleRequests().filter((r) => r.productId === "BTC-USD");
+  expect(asked.map((r) => [r.granularity, r.count])).toEqual([
+    [300, 288],
+    [3600, 168],
+    [60, 60],
+  ]);
+
+  // The chosen range stays when another pair is selected.
+  await pairRow(page, "ETH").locator("button[data-product-id]").click();
+  await expect(chart.getByRole("img", { name: "ETH price over the last hour" })).toBeVisible();
+});
+
 test("validation refuses an order larger than the balance", async ({ page }) => {
   const ticket = tradePanel(page);
   await expect(orderBookStatus(page)).toHaveText("Live");
