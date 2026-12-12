@@ -206,6 +206,11 @@
 }
 
 @media (max-width: 960px) {
+  /* Room for the fixed Buy / Sell bar, so it never covers the end of the page. */
+  .main {
+    padding-bottom: 96px;
+  }
+
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }

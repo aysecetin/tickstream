@@ -228,6 +228,13 @@
   pointer-events: none;
 }
 
+/* Above the fixed Buy / Sell bar of the one-column layout. */
+@media (max-width: 960px) {
+  .toasts {
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .toast {
   pointer-events: auto;
   display: flex;

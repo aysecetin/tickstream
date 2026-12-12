@@ -129,6 +129,8 @@ Full method, raw numbers and caveats: [`docs/measurements.md`](docs/measurements
 - **Simulator** with a 10–1000 msg/s rate slider; switch between Coinbase and simulator at runtime.
 - **Auto-reconnect** with exponential backoff + jitter, a silent-connection watchdog and resubscription;
   the status badge shows a live countdown, and a **Drop connection** button demos recovery.
+- **First visit and phones:** a dismissible "How to try it" box, and on one-column screens a fixed **Buy / Sell** bar
+  that jumps to the trade panel.
 - **Performance panel** (collapsed to one line of messages/s, latency and FPS; click to open): messages/s, latency (avg / p95 / max), FPS, main-thread JS %, row renders/s,
   renders per message. Snapshots are also exposed as `window.__tickstreamPerf.history`.
 
@@ -352,7 +354,7 @@ npm run dev          # http://localhost:3000
 npm test             # 251 unit tests (Vitest)
 npm run test:live    # opt-in: order book vs. live Coinbase (network)
 npx playwright install chromium   # once
-npm run test:e2e     # 15 end-to-end + performance tests (Playwright, production build)
+npm run test:e2e     # 17 end-to-end + performance tests (Playwright, production build)
 npm run typecheck && npm run lint
 npm run build && npm start
 ```
@@ -392,7 +394,7 @@ deterministic and need no network. A test can drop every socket or refuse new on
 
 | Test | What it checks |
 |---|---|
-| Flows | live prices in all 20 rows; selecting a pair (click and ↓) moves the detail panel and the book; the chart range buttons (1H, 24H, 1W…) refetch candles of the right size and relabel the chart, and the range stays when another pair is picked; a simulated buy fills against the book, lands in the portfolio and survives a reload; a buy then a sell show up in the trade history with the realized loss, export as CSV and survive a reload; favorites stay on top, column headers sort and both survive a reload; a limit order reserves funds, survives a reload, fills when the price reaches it and can be cancelled; an order above the balance is refused; the simulator is labeled and turns off the book and trading; an outage dims prices, shows the stale notice, pauses trading and recovers; **Drop connection** reconnects; the portfolio summary and Buy/Sell fit on a 1440×900 screen, the performance panel opens on click and a 375 px screen doesn't scroll sideways; the book is built in the Worker (and on the main thread with `?bookWorker=0`) |
+| Flows | live prices in all 20 rows; selecting a pair (click and ↓) moves the detail panel and the book; the chart range buttons (1H, 24H, 1W…) refetch candles of the right size and relabel the chart, and the range stays when another pair is picked; a simulated buy fills against the book, lands in the portfolio and survives a reload; a buy then a sell show up in the trade history with the realized loss, export as CSV and survive a reload; favorites stay on top, column headers sort and both survive a reload; a limit order reserves funds, survives a reload, fills when the price reaches it and can be cancelled; an order above the balance is refused; the simulator is labeled and turns off the book and trading; an outage dims prices, shows the stale notice, pauses trading and recovers; **Drop connection** reconnects; the portfolio summary and Buy/Sell fit on a 1440×900 screen, the performance panel opens on click and a 375 px screen doesn't scroll sideways; the how-to box closes for good; on a phone the **Buy / Sell** bar jumps to the trade panel; the book is built in the Worker (and on the main thread with `?bookWorker=0`) |
 | Performance guard | simulator at 1000 msg/s (book off), read from `window.__tickstreamPerf` like [`scripts/measure.js`](scripts/measure.js): **row renders per message < 1** and **> 900 msg/s processed** (structural, hold on any machine), plus FPS > 30 and p95 latency < 100 ms to catch a collapse |
 | Deep book switch | a fake BTC book the size of the real one (34,000 levels, ~860 KB) at 6× CPU, switched to 3 times with the Worker and 3 times on the main thread in the same run: the Worker's median worst frame must be at least 20% lower (measured ~40% lower: 50 vs 83 ms on the M2, 150–167 vs 250–267 ms on GitHub's runner). Compared, not absolute: Playwright's mock delivers the 860 KB frame on the page's main thread, a cost real Coinbase frames don't have |
 
