@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { loadCandles, mergeLivePrice, type PricePoint } from "@/lib/chart/candles";
+import { type ChartRange, DEFAULT_RANGE, loadCandles, mergeLivePrice, type PricePoint } from "@/lib/chart/candles";
 import { useTickerStore } from "@/store/ticker-store";
 
 export type PriceHistoryState =
@@ -10,23 +10,26 @@ export type PriceHistoryState =
   | { status: "error"; message: string }
   | { status: "ready"; points: readonly PricePoint[] };
 
-/** `key` = product + retry attempt; a result for another key means "still loading" (derived, not set). */
+/** `key` = product + range + retry attempt; a result for another key means "still loading" (derived, not set). */
 type Loaded =
   | { key: string; status: "error"; message: string }
   | { key: string; status: "ready"; points: readonly PricePoint[] };
 
 /**
- * Last ~25 h of 5-minute closes for the selected pair: HTTP for the history, then the WebSocket
- * ticker moves the last point. Live data only (simulated prices wouldn't match real history).
+ * Closes for the selected pair over the chosen range (1 hour of 1-minute candles up to 90 days
+ * of daily ones): HTTP for the history, then the WebSocket ticker moves the last point. Live data only (simulated prices wouldn't match real history).
  *
- * - A product switch aborts the previous request (AbortController), so a slow BTC response
- *   can't overwrite ETH's chart.
+ * - A product or range switch aborts the previous request (AbortController), so a slow BTC (or
+ *   1-month) response can't overwrite ETH's (or the 1-hour) chart.
  * - After a reconnect the history is refetched in the background (no loading flash).
  * - Live ticks are merged through a store subscription, not a selector + effect: the component
  *   re-renders only when the series actually changed (mergeLivePrice returns the same array
  *   otherwise), with no extra render pass.
  */
-export function usePriceHistory(productId: string): PriceHistoryState & { retry(): void } {
+export function usePriceHistory(
+  productId: string,
+  range: ChartRange = DEFAULT_RANGE,
+): PriceHistoryState & { retry(): void } {
   const enabled = useTickerStore((s) => s.source === "coinbase");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -34,12 +37,12 @@ export function usePriceHistory(productId: string): PriceHistoryState & { retry(
   // line on screen, so the gap from the outage is filled with real candles.
   const [refresh, setRefresh] = useState(0);
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
-  const key = `${productId}#${attempt}`;
+  const key = `${productId}@${range.id}#${attempt}`;
 
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    loadCandles(productId, controller.signal)
+    loadCandles(productId, controller.signal, undefined, range)
       .then((result) => {
         if (controller.signal.aborted) return;
         // A failed background refresh keeps the line we already have.
@@ -49,7 +52,7 @@ export function usePriceHistory(productId: string): PriceHistoryState & { retry(
       })
       .catch(() => {}); // only an abort lands here: the product changed or the panel unmounted
     return () => controller.abort();
-  }, [productId, enabled, key, refresh]);
+  }, [productId, range, enabled, key, refresh]);
 
   useEffect(
     () =>
@@ -67,7 +70,13 @@ export function usePriceHistory(productId: string): PriceHistoryState & { retry(
       if (!row) return;
       setLoaded((prev) => {
         if (prev?.status !== "ready" || prev.key !== key) return prev;
-        const points = mergeLivePrice(prev.points, row.price, row.exchangeTime || Date.now());
+        const points = mergeLivePrice(
+          prev.points,
+          row.price,
+          row.exchangeTime || Date.now(),
+          range.granularity,
+          range.points,
+        );
         return points === prev.points ? prev : { ...prev, points };
       });
     };
@@ -76,7 +85,7 @@ export function usePriceHistory(productId: string): PriceHistoryState & { retry(
       const row = state.rows[productId];
       if (row !== prevState.rows[productId]) merge(row);
     });
-  }, [productId, enabled, ready, key]);
+  }, [productId, range, enabled, ready, key]);
 
   if (!enabled) return { status: "off", retry };
   if (!loaded || loaded.key !== key) return { status: "loading", retry };

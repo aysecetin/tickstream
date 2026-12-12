@@ -6,10 +6,41 @@
  * Response: up to 300 rows of [time (s), low, high, open, close, volume], newest first.
  */
 
-/** 5-minute candles: 300 of them cover ~25 hours, enough for a "last 24h" line. */
+/** 5-minute candles: the 24-hour line's granularity. */
 export const CANDLE_SECONDS = 300;
-/** Coinbase returns at most 300 candles per request; we keep the same window when live points are appended. */
+/** Coinbase returns at most 300 candles per request, whatever the range. */
 export const MAX_POINTS = 300;
+
+export type RangeId = "1H" | "24H" | "1W" | "1M" | "3M";
+
+/**
+ * A chart range: how far back, and the candle size that gets it in one request. Coinbase only
+ * accepts granularities of 1 m, 5 m, 15 m, 1 h, 6 h and 1 day, and at most 300 candles per
+ * request, so every range is `points` candles of `granularity` seconds (never more than 300).
+ */
+export interface ChartRange {
+  id: RangeId;
+  /** Button text. */
+  label: string;
+  /** Candle size in seconds. */
+  granularity: number;
+  /** Candles in the window: window length = points × granularity. */
+  points: number;
+  /** "last 24 hours": for the chart's accessible name and the empty message. */
+  span: string;
+  /** "5-minute": for the footnote. */
+  candle: string;
+}
+
+export const CHART_RANGES: readonly ChartRange[] = [
+  { id: "1H", label: "1H", granularity: 60, points: 60, span: "hour", candle: "1-minute" },
+  { id: "24H", label: "24H", granularity: 300, points: 288, span: "24 hours", candle: "5-minute" },
+  { id: "1W", label: "1W", granularity: 3600, points: 168, span: "7 days", candle: "hourly" },
+  { id: "1M", label: "1M", granularity: 21_600, points: 120, span: "30 days", candle: "6-hour" },
+  { id: "3M", label: "3M", granularity: 86_400, points: 90, span: "90 days", candle: "daily" },
+];
+
+export const DEFAULT_RANGE: ChartRange = CHART_RANGES[1]!;
 
 export interface PricePoint {
   /** Bucket start, seconds since epoch. */
@@ -18,8 +49,22 @@ export interface PricePoint {
   close: number;
 }
 
-export function candlesUrl(productId: string, granularity = CANDLE_SECONDS): string {
-  return `https://api.exchange.coinbase.com/products/${encodeURIComponent(productId)}/candles?granularity=${granularity}`;
+/** `window` limits the request to a time span (seconds since epoch); without it Coinbase sends the latest 300. */
+export function candlesUrl(
+  productId: string,
+  granularity = CANDLE_SECONDS,
+  window?: { startSec: number; endSec: number },
+): string {
+  const base = `https://api.exchange.coinbase.com/products/${encodeURIComponent(productId)}/candles?granularity=${granularity}`;
+  if (!window) return base;
+  const iso = (sec: number) => encodeURIComponent(new Date(sec * 1000).toISOString());
+  return `${base}&start=${iso(window.startSec)}&end=${iso(window.endSec)}`;
+}
+
+/** The request window of a range ending now: exactly `points` candles back. */
+export function rangeWindow(range: ChartRange, nowMs: number): { startSec: number; endSec: number } {
+  const endSec = Math.floor(nowMs / 1000);
+  return { startSec: endSec - range.points * range.granularity, endSec };
 }
 
 export type LoadResult =
@@ -35,10 +80,14 @@ export async function loadCandles(
   productId: string,
   signal?: AbortSignal,
   fetchImpl: typeof fetch = fetch,
+  range?: ChartRange,
 ): Promise<LoadResult> {
   let res: Response;
   try {
-    res = await fetchImpl(candlesUrl(productId), { signal });
+    const url = range
+      ? candlesUrl(productId, range.granularity, rangeWindow(range, Date.now()))
+      : candlesUrl(productId);
+    res = await fetchImpl(url, { signal });
   } catch (err) {
     if (signal?.aborted) throw err;
     return { status: "error", message: "Network error" };
@@ -51,7 +100,7 @@ export async function loadCandles(
     if (signal?.aborted) throw err;
     return { status: "error", message: "Unexpected response from Coinbase" };
   }
-  const points = parseCandles(json);
+  const points = parseCandles(json, range?.points);
   return points ? { status: "ready", points } : { status: "error", message: "Unexpected response from Coinbase" };
 }
 
@@ -62,7 +111,7 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
  * Returns null if the payload isn't a candle array; skips malformed rows;
  * sorts oldest → newest and drops duplicate timestamps.
  */
-export function parseCandles(json: unknown): PricePoint[] | null {
+export function parseCandles(json: unknown, maxPoints = MAX_POINTS): PricePoint[] | null {
   if (!Array.isArray(json)) return null;
   const points: PricePoint[] = [];
   for (const row of json) {
@@ -73,24 +122,25 @@ export function parseCandles(json: unknown): PricePoint[] | null {
     points.push({ t, close });
   }
   points.sort((a, b) => a.t - b.t);
-  return points.filter((p, i) => i === 0 || p.t !== points[i - 1]?.t).slice(-MAX_POINTS);
+  return points.filter((p, i) => i === 0 || p.t !== points[i - 1]?.t).slice(-maxPoints);
 }
 
 /**
  * Pure: put a live price into the series. Same bucket as the last point → replace its close
  * (returns the same array if the price is unchanged). A later bucket → append and drop the
- * oldest point past MAX_POINTS. Older than the last point (late tick) → ignored.
+ * oldest point past `maxPoints`, so the window slides instead of growing. Older than the last point (late tick) → ignored.
  */
 export function mergeLivePrice(
   points: readonly PricePoint[],
   price: number,
   timeMs: number,
   granularity = CANDLE_SECONDS,
+  maxPoints = MAX_POINTS,
 ): readonly PricePoint[] {
   if (!isNum(price) || price <= 0 || !isNum(timeMs)) return points;
   const t = Math.floor(timeMs / 1000 / granularity) * granularity;
   const last = points.at(-1);
-  if (!last || t > last.t) return [...points, { t, close: price }].slice(-MAX_POINTS);
+  if (!last || t > last.t) return [...points, { t, close: price }].slice(-maxPoints);
   if (t < last.t) return points;
   if (last.close === price) return points;
   return [...points.slice(0, -1), { t, close: price }];

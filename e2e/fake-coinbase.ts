@@ -79,22 +79,31 @@ export interface FakeCoinbase {
   setAccepting(accepting: boolean): void;
   /** Number of sockets currently open. */
   openCount(): number;
+  /** Candle requests the app made, oldest first (pair, candle size in seconds, candles returned). */
+  candleRequests(): readonly { productId: string; granularity: number; count: number }[];
 }
 
 export async function installFakeCoinbase(page: Page, options: FakeCoinbaseOptions = {}): Promise<FakeCoinbase> {
   const deep = new Set(options.deepBooks ?? []);
   const open = new Set<WebSocketRoute>();
   let accepting = true;
+  const requestedCandles: { productId: string; granularity: number; count: number }[] = [];
 
   await page.route(CANDLES_URL, (route) => {
-    // 300 five-minute candles ending now: [time, low, high, open, close, volume].
+    // Candles ending now, newest first: [time, low, high, open, close, volume]. Honors the
+    // requested candle size and start/end like Coinbase does, capped at 300 per request.
     const url = new URL(route.request().url());
     const productId = decodeURIComponent(url.pathname.split("/")[2] ?? "");
     const ref = priceOf(productId);
-    const now = Math.floor(Date.now() / 1000 / 300) * 300;
-    const body = Array.from({ length: 300 }, (_, i) => {
+    const granularity = Number(url.searchParams.get("granularity") ?? 300);
+    const startMs = Date.parse(url.searchParams.get("start") ?? "");
+    const endMs = Date.parse(url.searchParams.get("end") ?? "");
+    const end = Math.floor((Number.isNaN(endMs) ? Date.now() : endMs) / 1000 / granularity) * granularity;
+    const count = Number.isNaN(startMs) ? 300 : Math.min(300, Math.floor((end - startMs / 1000) / granularity) + 1);
+    requestedCandles.push({ productId, granularity, count });
+    const body = Array.from({ length: count }, (_, i) => {
       const close = ref * (1 + 0.01 * Math.sin(i / 20));
-      return [now - i * 300, close * 0.999, close * 1.001, close, close, 10];
+      return [end - i * granularity, close * 0.999, close * 1.001, close, close, 10];
     });
     return route.fulfill({ json: body });
   });
@@ -150,6 +159,7 @@ export async function installFakeCoinbase(page: Page, options: FakeCoinbaseOptio
   });
 
   return {
+    candleRequests: () => requestedCandles,
     dropAll() {
       for (const ws of [...open]) {
         open.delete(ws);

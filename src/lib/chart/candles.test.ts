@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { buildLinePath, candlesUrl, loadCandles, MAX_POINTS, mergeLivePrice, parseCandles, type PricePoint } from "./candles";
+import {
+  buildLinePath,
+  candlesUrl,
+  CHART_RANGES,
+  DEFAULT_RANGE,
+  loadCandles,
+  MAX_POINTS,
+  mergeLivePrice,
+  parseCandles,
+  type PricePoint,
+  rangeWindow,
+} from "./candles";
 
 describe("parseCandles", () => {
   it("keeps time + close, sorts oldest first, drops duplicates and bad rows", () => {
@@ -153,5 +164,60 @@ describe("loadCandles (HTTP states)", () => {
     const p = loadCandles("X", controller.signal, slow);
     controller.abort();
     await expect(p).rejects.toThrow("aborted");
+  });
+});
+
+describe("chart ranges", () => {
+  // Coinbase's accepted candle sizes, and its cap per request.
+  const ALLOWED_GRANULARITIES = [60, 300, 900, 3600, 21_600, 86_400];
+
+  it("every range is one valid request: an accepted candle size and at most 300 candles", () => {
+    for (const r of CHART_RANGES) {
+      expect(ALLOWED_GRANULARITIES).toContain(r.granularity);
+      expect(r.points).toBeLessThanOrEqual(MAX_POINTS);
+    }
+    expect(new Set(CHART_RANGES.map((r) => r.id)).size).toBe(CHART_RANGES.length);
+  });
+
+  it("covers 1 hour, 24 hours, 7, 30 and 90 days; the default is 24 hours", () => {
+    const hours = CHART_RANGES.map((r) => (r.granularity * r.points) / 3600);
+    expect(hours).toEqual([1, 24, 168, 720, 2160]);
+    expect(DEFAULT_RANGE.id).toBe("24H");
+  });
+
+  it("the request window ends now and goes back exactly points × granularity", () => {
+    const week = CHART_RANGES.find((r) => r.id === "1W")!;
+    expect(rangeWindow(week, 1_800_000_000_500)).toEqual({ endSec: 1_800_000_000, startSec: 1_800_000_000 - 7 * 86_400 });
+  });
+
+  it("puts the window in the URL as ISO times; without one the URL is unchanged", () => {
+    expect(candlesUrl("BTC-USD", 3600, { startSec: 0, endSec: 3600 })).toBe(
+      "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600&start=1970-01-01T00%3A00%3A00.000Z&end=1970-01-01T01%3A00%3A00.000Z",
+    );
+  });
+
+  it("loadCandles asks for the range's candle size and window", async () => {
+    let url = "";
+    const spy = (async (u: string) => {
+      url = u;
+      return new Response("[]");
+    }) as unknown as typeof fetch;
+    await loadCandles("ETH-USD", undefined, spy, CHART_RANGES.find((r) => r.id === "1M")!);
+    expect(url).toContain("/ETH-USD/candles?granularity=21600&start=");
+    expect(url).toContain("&end=");
+  });
+
+  it("the live window slides at the range's own length, not at 300", () => {
+    const full = Array.from({ length: 60 }, (_, i) => ({ t: i * 60, close: 1 }));
+    const next = mergeLivePrice(full, 2, 60 * 60 * 1000, 60, 60);
+    expect(next).toHaveLength(60);
+    expect(next[0]?.t).toBe(60);
+    expect(next.at(-1)).toEqual({ t: 3600, close: 2 });
+  });
+
+  it("parseCandles keeps only the newest `maxPoints`", () => {
+    const json = Array.from({ length: 100 }, (_, i) => [i * 60, 1, 1, 1, i + 1, 1]);
+    expect(parseCandles(json, 60)).toHaveLength(60);
+    expect(parseCandles(json, 60)!.at(-1)!.close).toBe(100);
   });
 });
